@@ -3,9 +3,9 @@
 > Fonte única para retomar o trabalho entre sessões. Atualizado automaticamente pelo assistente.
 
 ## Status atual
-- **Objetivo:** Ajustes no app do monitor/campo e pré-cadastro de sangrador.
-- **Última ação:** Monitor/home: filtro de período padrão passou a "Hoje" (mantendo opções Hoje, 7/15/30 dias) e card "Dias de chuva" soma dias com ocorrência de chuva no período. Histórico (campo e autenticado): ícone separado para chuva (`CloudRain`, azul) vs ocorrência (`AlertTriangle`), mantendo correção de chuva. Pré-cadastro sangrador: "Meeiro"→"Parceiro" nos tipos de contrato e "% da tarefa"→"% da parceria".
-- **Estado:** Alterações locais não commitadas; `git diff --check` pendente de execução nesta sessão. Type-check segue bloqueado pela declaração truncada de `date-fns/isMatch.d.ts`. Ambiente confirmado: PostgreSQL local no EasyPanel, sem Supabase.
+- **Objetivo:** Ajustes no app do monitor/campo, pré-cadastro de sangrador e app do consultor.
+- **Última ação:** Consultor: na seleção de fazenda, adicionado item topo "Alertas" (sentinela `__alertas__`) que abre visão com todos os alertas/eventos e ocorrências abertas de todas as fazendas atribuídas. Ajustes anteriores já commitados/pushados (`d6cdb37`): monitor padrão Hoje, card Dias de chuva, ícones chuva/ocorrência no histórico, "Parceiro"/"% da parceria" no pré-cadastro.
+- **Estado:** Alteração do consultor está local, não commitada; `git diff --check` passou. Type-check segue bloqueado pela declaração truncada de `date-fns/isMatch.d.ts`. Ambiente confirmado: PostgreSQL local no EasyPanel, sem Supabase.
 - **Branch:** main
 
 ## Lógica / Domínio

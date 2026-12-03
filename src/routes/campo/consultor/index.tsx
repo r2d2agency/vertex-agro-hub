@@ -100,6 +100,8 @@ function ConsultorFormPage() {
   const [farmTappingTables, setFarmTappingTables] = useState<FieldTappingTable[]>([]);
   const [farmAlerts, setFarmAlerts] = useState<AlertEvent[]>([]);
   const [farmOpenOccurrences, setFarmOpenOccurrences] = useState<Occurrence[]>([]);
+  const [allAlerts, setAllAlerts] = useState<Array<AlertEvent & { farmName: string }>>([]);
+  const [allAlertsLoading, setAllAlertsLoading] = useState(false);
   const [farmInsights, setFarmInsights] = useState<AiInsight[]>([]);
   const [farmTasks, setFarmTasks] = useState<ScheduledTask[]>([]);
   const [scheduleDate, setScheduleDate] = useState("");
@@ -252,6 +254,40 @@ function ConsultorFormPage() {
         setFarmOpenOccurrences(openOccurrences.filter((o) => o.type !== "checkin"));
       })
       .finally(() => setFarmDetailLoading(false));
+  }, [selectedFarmId, me]);
+
+  // Visão "Alertas": eventos e ocorrências abertas de todas as fazendas.
+  useEffect(() => {
+    if (selectedFarmId !== "__alertas__" || !me) return;
+    const farms = me.assignments ?? [];
+    const companyIds = Array.from(new Set(farms.map((a) => a.farm.companyId)));
+    if (companyIds.length === 0) return;
+    setAllAlertsLoading(true);
+    Promise.all([
+      Promise.all(companyIds.map((cid) => listAlertEvents(cid, { limit: 100 }).catch(() => [] as AlertEvent[]))),
+      Promise.all(farms.map((a) => listOccurrences(a.farm.companyId, { farmId: a.farm.id, status: "aberta" }).catch(() => [] as Occurrence[]))),
+    ])
+      .then(([alertLists, occurrenceLists]) => {
+        const farmNameById = new Map(farms.map((a) => [a.farm.id, a.farm.name]));
+        const items: Array<AlertEvent & { farmName: string }> = [];
+        alertLists.flat().forEach((a) => {
+          items.push({ ...a, farmName: farmNameById.get(a.farmId ?? "") ?? "Todas as fazendas" });
+        });
+        occurrenceLists.flat().forEach((o) => {
+          if (o.type === "checkin") return;
+          items.push({
+            id: `occ-${o.id}`,
+            farmId: o.farmId,
+            farmName: farmNameById.get(o.farmId ?? "") ?? "Fazenda",
+            level: o.severity === "critica" || o.severity === "alta" ? "danger" : "warning",
+            title: o.title,
+            message: o.description,
+            createdAt: o.date,
+          } as AlertEvent & { farmName: string });
+        });
+        setAllAlerts(items.sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt))));
+      })
+      .finally(() => setAllAlertsLoading(false));
   }, [selectedFarmId, me]);
 
   // Histórico da fazenda selecionada — reage ao intervalo de datas escolhido na aba.
@@ -668,6 +704,21 @@ function ConsultorFormPage() {
 
   const FarmPickerList = () => (
     <div className="space-y-3">
+      <button
+        onClick={() => setSelectedFarmId("__alertas__")}
+        className="flex w-full items-center justify-between rounded-2xl border border-warning/40 bg-warning/10 p-4 text-left transition-transform active:scale-[0.98]"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-warning/20 text-warning">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-sm font-bold text-warning">Alertas</div>
+            <div className="text-[10px] text-muted-foreground">Ver todos os alertas de todas as fazendas</div>
+          </div>
+        </div>
+        <ChevronRight className="h-5 w-5 text-warning" />
+      </button>
       {(me.assignments || []).map((a) => (
         <button
           key={a.id}
@@ -697,6 +748,53 @@ function ConsultorFormPage() {
   );
 
   const renderPainel = () => {
+    if (selectedFarmId === "__alertas__") {
+      return (
+        <div className="space-y-6 pb-24">
+          <div className="flex items-center justify-between rounded-2xl border border-border/60 bg-card px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
+                <AlertTriangle className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold">Alertas</p>
+                <p className="text-[10px] text-muted-foreground">Todas as fazendas</p>
+              </div>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => setSelectedFarmId(null)}>Voltar</Button>
+          </div>
+          {allAlertsLoading ? (
+            <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
+          ) : allAlerts.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">Sem alertas no momento.</p>
+          ) : (
+            <ul className="space-y-2">
+              {allAlerts.map((a) => (
+                <li
+                  key={a.id}
+                  className={`rounded-2xl border p-3 text-sm ${
+                    a.level === "danger" || a.level === "critica" || a.level === "alta"
+                      ? "border-destructive/40 bg-destructive/10"
+                      : a.level === "warning"
+                        ? "border-warning/40 bg-warning/10"
+                        : "border-border/60 bg-card"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-semibold">{a.title}</p>
+                    <span className="shrink-0 text-[10px] text-muted-foreground">
+                      {new Date(a.createdAt).toLocaleDateString("pt-BR")}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">{a.farmName}</p>
+                  {a.message && <p className="mt-1 text-xs text-muted-foreground">{a.message}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      );
+    }
     if (!selectedFarmId || !selectedFarm) {
       return (
         <div className="space-y-6">
