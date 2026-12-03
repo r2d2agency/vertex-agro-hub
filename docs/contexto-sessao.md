@@ -4,8 +4,8 @@
 
 ## Status atual
 - **Objetivo:** Ajustes no app do monitor/campo, pré-cadastro de sangrador e app do consultor.
-- **Última ação:** Consultor: na seleção de fazenda, adicionado item topo "Alertas" (sentinela `__alertas__`) que abre visão com todos os alertas/eventos e ocorrências abertas de todas as fazendas atribuídas. Ajustes anteriores já commitados/pushados (`d6cdb37`): monitor padrão Hoje, card Dias de chuva, ícones chuva/ocorrência no histórico, "Parceiro"/"% da parceria" no pré-cadastro.
-- **Estado:** Alteração do consultor está local, não commitada; `git diff --check` passou. Type-check segue bloqueado pela declaração truncada de `date-fns/isMatch.d.ts`. Ambiente confirmado: PostgreSQL local no EasyPanel, sem Supabase.
+- **Última ação:** Consultor: alertas (tela global "Alertas" e seção "Alertas da fazenda" no painel) agora têm filtro de período: Hoje, 7 dias, 30 dias e Personalizado (de/até). Ajustes anteriores: item "Alertas" na seleção de fazenda (`0d8761f`); monitor padrão Hoje, card Dias de chuva, ícones chuva/ocorrência no histórico, "Parceiro"/"% da parceria" (`d6cdb37`).
+- **Estado:** Commit `06eb1ac` publicado em `origin/main`. `git diff --check` passou. Type-check segue bloqueado pela declaração truncada de `date-fns/isMatch.d.ts`. Ambiente confirmado: PostgreSQL local no EasyPanel, sem Supabase.
 - **Branch:** main
 
 ## Lógica / Domínio
