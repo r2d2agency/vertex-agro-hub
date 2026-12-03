@@ -102,6 +102,10 @@ function ConsultorFormPage() {
   const [farmOpenOccurrences, setFarmOpenOccurrences] = useState<Occurrence[]>([]);
   const [allAlerts, setAllAlerts] = useState<Array<AlertEvent & { farmName: string }>>([]);
   const [allAlertsLoading, setAllAlertsLoading] = useState(false);
+  const [alertsPeriod, setAlertsPeriod] = useState<"hoje" | "7dias" | "30dias" | "custom">("7dias");
+  const [alertsCustomRange, setAlertsCustomRange] = useState<{ from: string; to: string } | null>(null);
+  const [farmAlertsPeriod, setFarmAlertsPeriod] = useState<"hoje" | "7dias" | "30dias" | "custom">("7dias");
+  const [farmAlertsCustomRange, setFarmAlertsCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [farmInsights, setFarmInsights] = useState<AiInsight[]>([]);
   const [farmTasks, setFarmTasks] = useState<ScheduledTask[]>([]);
   const [scheduleDate, setScheduleDate] = useState("");
@@ -232,29 +236,44 @@ function ConsultorFormPage() {
   useEffect(() => {
     const companyId = me?.assignments.find((a) => a.farm.id === selectedFarmId)?.farm.companyId
       || me?.companies?.[0]?.id;
-    if (!selectedFarmId || !companyId) return;
+    if (!selectedFarmId || selectedFarmId === "__alertas__" || !companyId) return;
     const today = getLocalIsoDate();
+    const { from, to } = resolvePeriod(farmAlertsPeriod, farmAlertsCustomRange);
     setFarmDetailLoading(true);
     Promise.all([
       listOccurrences(companyId, { farmId: selectedFarmId, from: today, to: today }).catch(() => [] as Occurrence[]),
       listTappingRecords(companyId, { farmId: selectedFarmId, from: today, to: today }).catch(() => [] as TappingRecord[]),
-      listAlertEvents(companyId, { farmId: selectedFarmId, limit: 20 }).catch(() => [] as AlertEvent[]),
+      listAlertEvents(companyId, { farmId: selectedFarmId, limit: 50 }).catch(() => [] as AlertEvent[]),
       listInsights(companyId).catch(() => [] as AiInsight[]),
       listTasks(companyId, { farmId: selectedFarmId }).catch(() => [] as ScheduledTask[]),
-      listOccurrences(companyId, { farmId: selectedFarmId, status: "aberta" }).catch(() => [] as Occurrence[]),
+      listOccurrences(companyId, { farmId: selectedFarmId, status: "aberta", from, to }).catch(() => [] as Occurrence[]),
       listFieldTappingTables(companyId).catch(() => [] as FieldTappingTable[]),
     ])
       .then(([occurrences, tapping, alerts, insights, tasks, openOccurrences, tappingTables]) => {
         setFarmCheckinsToday(occurrences.filter((o) => o.type === "checkin"));
         setFarmTappingToday(tapping);
         setFarmTappingTables(tappingTables);
-        setFarmAlerts(alerts);
+        const filteredAlerts = alerts.filter((a) => {
+          const d = String(a.createdAt ?? "").slice(0, 10);
+          return d >= from && d <= to;
+        });
+        setFarmAlerts(filteredAlerts);
         setFarmInsights(insights.filter((i) => i.farmId === selectedFarmId));
         setFarmTasks(tasks);
         setFarmOpenOccurrences(openOccurrences.filter((o) => o.type !== "checkin"));
       })
       .finally(() => setFarmDetailLoading(false));
-  }, [selectedFarmId, me]);
+  }, [selectedFarmId, me, farmAlertsPeriod, farmAlertsCustomRange]);
+
+  const resolvePeriod = (period: "hoje" | "7dias" | "30dias" | "custom", custom: { from: string; to: string } | null) => {
+    const today = getLocalIsoDate();
+    let from = today;
+    let to = today;
+    if (period === "7dias") from = getLocalIsoDate(new Date(Date.now() - 6 * 86400000));
+    else if (period === "30dias") from = getLocalIsoDate(new Date(Date.now() - 29 * 86400000));
+    else if (period === "custom" && custom) { from = custom.from; to = custom.to; }
+    return { from, to };
+  };
 
   // Visão "Alertas": eventos e ocorrências abertas de todas as fazendas.
   useEffect(() => {
@@ -263,14 +282,17 @@ function ConsultorFormPage() {
     const companyIds = Array.from(new Set(farms.map((a) => a.farm.companyId)));
     if (companyIds.length === 0) return;
     setAllAlertsLoading(true);
+    const { from, to } = resolvePeriod(alertsPeriod, alertsCustomRange);
     Promise.all([
       Promise.all(companyIds.map((cid) => listAlertEvents(cid, { limit: 100 }).catch(() => [] as AlertEvent[]))),
-      Promise.all(farms.map((a) => listOccurrences(a.farm.companyId, { farmId: a.farm.id, status: "aberta" }).catch(() => [] as Occurrence[]))),
+      Promise.all(farms.map((a) => listOccurrences(a.farm.companyId, { farmId: a.farm.id, status: "aberta", from, to }).catch(() => [] as Occurrence[]))),
     ])
       .then(([alertLists, occurrenceLists]) => {
         const farmNameById = new Map(farms.map((a) => [a.farm.id, a.farm.name]));
         const items: Array<AlertEvent & { farmName: string }> = [];
         alertLists.flat().forEach((a) => {
+          const d = String(a.createdAt ?? "").slice(0, 10);
+          if (d < from || d > to) return;
           items.push({ ...a, farmName: farmNameById.get(a.farmId ?? "") ?? "Todas as fazendas" });
         });
         occurrenceLists.flat().forEach((o) => {
@@ -288,7 +310,7 @@ function ConsultorFormPage() {
         setAllAlerts(items.sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt))));
       })
       .finally(() => setAllAlertsLoading(false));
-  }, [selectedFarmId, me]);
+  }, [selectedFarmId, me, alertsPeriod, alertsCustomRange]);
 
   // Histórico da fazenda selecionada — reage ao intervalo de datas escolhido na aba.
   useEffect(() => {
@@ -763,6 +785,22 @@ function ConsultorFormPage() {
             </div>
             <Button size="sm" variant="outline" onClick={() => setSelectedFarmId(null)}>Voltar</Button>
           </div>
+          <div className="flex flex-wrap gap-2">
+            {(["hoje", "7dias", "30dias"] as const).map((p) => (
+              <button key={p} onClick={() => setAlertsPeriod(p)} className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${alertsPeriod === p ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground"}`}>
+                {p === "hoje" ? "Hoje" : p === "7dias" ? "7 dias" : "30 dias"}
+              </button>
+            ))}
+            <button onClick={() => setAlertsPeriod("custom")} className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${alertsPeriod === "custom" ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground"}`}>
+              Personalizado
+            </button>
+          </div>
+          {alertsPeriod === "custom" && (
+            <div className="grid grid-cols-2 gap-2">
+              <Input type="date" value={alertsCustomRange?.from ?? ""} onChange={(e) => setAlertsCustomRange((r) => ({ from: e.target.value || r?.from || getLocalIsoDate(), to: r?.to || getLocalIsoDate() }))} />
+              <Input type="date" value={alertsCustomRange?.to ?? ""} onChange={(e) => setAlertsCustomRange((r) => ({ from: r?.from || getLocalIsoDate(), to: e.target.value || getLocalIsoDate() }))} />
+            </div>
+          )}
           {allAlertsLoading ? (
             <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
           ) : allAlerts.length === 0 ? (
@@ -962,12 +1000,30 @@ function ConsultorFormPage() {
             </section>
 
             <section className="space-y-3 rounded-2xl border border-border/60 bg-card p-4">
-              <div className="flex items-center gap-2 font-semibold text-primary">
-                <AlertTriangle className="h-4 w-4" />
-                <h2 className="text-sm">Alertas da fazenda</h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-primary">
+                  <AlertTriangle className="h-4 w-4" />
+                  <h2 className="text-sm">Alertas da fazenda</h2>
+                </div>
               </div>
+              <div className="flex flex-wrap gap-2">
+                {(["hoje", "7dias", "30dias"] as const).map((p) => (
+                  <button key={p} onClick={() => setFarmAlertsPeriod(p)} className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${farmAlertsPeriod === p ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground"}`}>
+                    {p === "hoje" ? "Hoje" : p === "7dias" ? "7 dias" : "30 dias"}
+                  </button>
+                ))}
+                <button onClick={() => setFarmAlertsPeriod("custom")} className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${farmAlertsPeriod === "custom" ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground"}`}>
+                  Personalizado
+                </button>
+              </div>
+              {farmAlertsPeriod === "custom" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Input type="date" value={farmAlertsCustomRange?.from ?? ""} onChange={(e) => setFarmAlertsCustomRange((r) => ({ from: e.target.value || r?.from || getLocalIsoDate(), to: r?.to || getLocalIsoDate() }))} />
+                  <Input type="date" value={farmAlertsCustomRange?.to ?? ""} onChange={(e) => setFarmAlertsCustomRange((r) => ({ from: r?.from || getLocalIsoDate(), to: e.target.value || getLocalIsoDate() }))} />
+                </div>
+              )}
               {farmAlerts.length === 0 && farmOpenOccurrences.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Sem alertas nesta fazenda.</p>
+                <p className="text-xs text-muted-foreground">Sem alertas neste período.</p>
               ) : (
                 <ul className="space-y-2">
                   {farmAlerts.map((a) => (
