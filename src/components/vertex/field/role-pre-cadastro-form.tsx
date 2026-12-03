@@ -224,7 +224,7 @@ export function RolePreCadastroForm({
                 <F label="Número de plantas">
                   <Input className="h-11 rounded-xl" inputMode="numeric" value={form.treesAssigned} onChange={(e) => set("treesAssigned", e.target.value)} />
                 </F>
-                <F label="% da tarefa">
+                <F label="% da parceria">
                   <Input className="h-11 rounded-xl" inputMode="decimal" value={form.taskPercent} onChange={(e) => set("taskPercent", e.target.value)} />
                 </F>
               </div>

@@ -113,7 +113,7 @@ export function PreRegistrationsCard({
                     </p>
                     {(item.treesAssigned != null || item.taskPercent != null) && (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Tarefa: {item.treesAssigned ?? "—"} árvores {item.taskPercent != null ? `· ${item.taskPercent}%` : ""}
+                        Tarefa: {item.treesAssigned ?? "—"} árvores {item.taskPercent != null ? `· ${item.taskPercent}% parceria` : ""}
                       </p>
                     )}
                     {(item.rgPhotoUrl || item.cpfPhotoUrl) && (

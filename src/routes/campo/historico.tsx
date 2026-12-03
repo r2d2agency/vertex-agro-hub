@@ -142,7 +142,7 @@ function safeZone(zone?: string | null): string {
 function HistoricoPage() {
   const [me, setMe] = useState<FieldMe | null>(null);
   const [mode, setMode] = useState<"linha" | "sangrador">("linha");
-  const [period, setPeriod] = useState<Period>("semana");
+  const [period, setPeriod] = useState<Period>("hoje");
   const [custom, setCustom] = useState<IsoRange | null>(null);
   const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
   const [farmId, setFarmId] = useState<string>(""); // "" = todas as fazendas

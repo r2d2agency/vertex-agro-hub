@@ -3,8 +3,8 @@
 > Fonte única para retomar o trabalho entre sessões. Atualizado automaticamente pelo assistente.
 
 ## Status atual
-- **Objetivo:** Permitir recuperar ou descartar itens com falha na sincronização do app de campo.
-- **Última ação:** Tela de sincronização ganhou botão "Apagar todos" para itens permanentemente falhos e retry individual por item; o reenvio manual volta a marcar falha permanente se o erro continuar.
+- **Objetivo:** Ajustes de nomenclatura e padrões: filtro do histórico padrão "Hoje", Meeiro→Parceiro, % tarefa→% parceria.
+- **Última ação:** Alterado padrão do período do histórico para "Hoje"; renomeado "Meeiro" para "Parceiro" nos tipos de contrato; renomeado "% da tarefa" para "% da parceria" no pré-cadastro de sangrador.
 - **Estado:** Commit `3b2b6a8` publicado em `origin/main`. `git diff --check` passou; type-check segue bloqueado pela declaração truncada de `date-fns/isMatch.d.ts`. Ambiente confirmado: PostgreSQL local no EasyPanel, sem Supabase.
 - **Branch:** main
 

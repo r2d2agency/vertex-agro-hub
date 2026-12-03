@@ -182,7 +182,7 @@ export function removePerson(userId: string, companyId: string) {
 
 export const CONTRACT_TYPES = [
   "CLT", "PJ", "Autônomo", "Estagiário", "Temporário", "Terceirizado", "Sócio",
-  "Diarista", "Mensalista", "Por Árvore", "Produção", "Meeiro", "Empreiteiro",
+  "Diarista", "Mensalista", "Por Árvore", "Produção", "Parceiro", "Empreiteiro",
 ] as const;
 
 

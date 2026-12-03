@@ -67,7 +67,7 @@ export type TapperDetail = Tapper & {
 export type TapperInput = Partial<Omit<Tapper, "id" | "companyId" | "createdAt">> & { fullName?: string };
 
 export const TAPPER_CONTRACT_TYPES = [
-  "CLT", "Diarista", "Meeiro", "Empreiteiro", "Autônomo", "Temporário",
+  "CLT", "Diarista", "Parceiro", "Empreiteiro", "Autônomo", "Temporário",
 ] as const;
 
 export const TAPPER_STATUS = [
