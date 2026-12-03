@@ -133,7 +133,7 @@ O consultor é quem inicia o cadastro de um sangrador direto na fazenda:
 1. No app, abra **Pré-cadastrar sangrador** e selecione a **fazenda**.
 2. Digite o **CPF** — o sistema consulta se já existe ficha (nesta empresa ou em outra) para evitar retrabalho.
 3. Preencha os dados pessoais e de contato (**telefone/WhatsApp** incluído).
-4. Em **Tarefa**, informe a **quantidade de árvores** que o sangrador vai sangrar e o **% da tarefa**.
+4. Em **Tarefa**, informe a **quantidade de árvores** que o sangrador vai sangrar e o **% da parceria**.
 5. Anexe as **fotos do RG e do CPF** — são obrigatórias para enviar o pré-cadastro.
 6. Confirme e envie ao RH.
 

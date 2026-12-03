@@ -3,9 +3,9 @@
 > Fonte única para retomar o trabalho entre sessões. Atualizado automaticamente pelo assistente.
 
 ## Status atual
-- **Objetivo:** Ajustes de nomenclatura e padrões: filtro do histórico padrão "Hoje", Meeiro→Parceiro, % tarefa→% parceria.
-- **Última ação:** Alterado padrão do período do histórico para "Hoje"; renomeado "Meeiro" para "Parceiro" nos tipos de contrato; renomeado "% da tarefa" para "% da parceria" no pré-cadastro de sangrador.
-- **Estado:** Commit `3b2b6a8` publicado em `origin/main`. `git diff --check` passou; type-check segue bloqueado pela declaração truncada de `date-fns/isMatch.d.ts`. Ambiente confirmado: PostgreSQL local no EasyPanel, sem Supabase.
+- **Objetivo:** Ajustes no app do monitor/campo e pré-cadastro de sangrador.
+- **Última ação:** Monitor/home: filtro de período padrão passou a "Hoje" (mantendo opções Hoje, 7/15/30 dias) e card "Dias de chuva" soma dias com ocorrência de chuva no período. Histórico (campo e autenticado): ícone separado para chuva (`CloudRain`, azul) vs ocorrência (`AlertTriangle`), mantendo correção de chuva. Pré-cadastro sangrador: "Meeiro"→"Parceiro" nos tipos de contrato e "% da tarefa"→"% da parceria".
+- **Estado:** Alterações locais não commitadas; `git diff --check` pendente de execução nesta sessão. Type-check segue bloqueado pela declaração truncada de `date-fns/isMatch.d.ts`. Ambiente confirmado: PostgreSQL local no EasyPanel, sem Supabase.
 - **Branch:** main
 
 ## Lógica / Domínio
@@ -35,6 +35,11 @@
 ## Arquivos envolvidos
 | Arquivo | Motivo da alteração/uso | Status |
 | --- | --- | --- |
+| `src/routes/campo/index.tsx` | Resumo de sangrias do monitor: período padrão "Hoje"; soma `rainDaysCount` (dias com ocorrência clima/chuva no período por fazenda) e exibe card "Dias de chuva" | alterado |
+| `src/routes/campo/historico.tsx` | Histórico do campo: opção "15 dias" no filtro; ícone dedicado para chuva (`CloudRain`) e para outras ocorrências (`AlertTriangle`) na linha do tempo | alterado |
+| `src/routes/_authenticated/historico.tsx` | Histórico autenticado: ícone/cor/badge separado para chuva vs ocorrência | alterado |
+| `src/lib/tappers.functions.ts` | `TAPPER_CONTRACT_TYPES`: "Meeiro" renomeado para "Parceiro" | alterado |
+| `src/components/vertex/field/role-pre-cadastro-form.tsx` | Label "% da tarefa" renomeado para "% da parceria" no pré-cadastro de sangrador | alterado |
 | `src/lib/api.ts` | Login mantém sessão local caso a tentativa online falhe | alterado |
 | `src/lib/field.functions.ts` | Enfileira correção de registro existente como PATCH | alterado |
 | `src/lib/sangrias.functions.ts` | Cache/fallback do histórico, tipos de auditoria e PATCH direto para correção | alterado |
@@ -147,6 +152,7 @@
 | 2026-11-24 | Diagnosticados 8 itens com falha 404 na fila do aparelho: o frontend marca erro 400/401/403/404 como permanente e não tenta novamente; a tela agora mostra data/hora de criação e da última falha. Confirmado que "dispositivos conectados" no admin vinha de `sync_session`/`/sync/push`, que o app de campo não alimentava. |
 | 2026-11-24 | App de campo passou a informar presença do aparelho (`POST /field/presence`) e admin mostra online/última atividade; implementação usa `sync_session` com `note='presença'`, sem migration nova. |
 | 2026-11-25 | Tela de sincronização do app ganhou retry individual e limpeza de todos os itens com falha; funções `retryOutboxItem`/`clearFailedOutboxItems` adicionadas à fila. |
+| 2026-12-03 | Monitor/campo: filtro de período padrão "Hoje"; card "Dias de chuva" soma dias com ocorrência clima/chuva no período. Histórico campo/autenticado: ícones separados para chuva e ocorrência. Pré-cadastro sangrador: "Meeiro"→"Parceiro" e "% da tarefa"→"% da parceria". |
 
 ## Notas rápidas
 - Solicitação original do usuário preservada na mensagem da sessão; resumo estruturado acima. 

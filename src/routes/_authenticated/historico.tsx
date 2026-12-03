@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { History, Droplets, PackageCheck, AlertTriangle, CalendarClock, FlaskConical, Camera } from "lucide-react";
+import { History, Droplets, PackageCheck, AlertTriangle, CalendarClock, FlaskConical, Camera, CloudRain } from "lucide-react";
 import { PageHeader } from "@/components/vertex/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -129,13 +129,21 @@ function HistoricoPage() {
                         const Icon = meta.icon;
                         return (
                           <li key={e.id} className="relative">
-                            <span className={`absolute -left-[27px] flex h-6 w-6 items-center justify-center rounded-full ${meta.color}`}>
-                              <Icon className="h-3.5 w-3.5" />
+                            <span className={`absolute -left-[27px] flex h-6 w-6 items-center justify-center rounded-full ${
+                              e.kind === "ocorrencia" && /chuva|mm\b/i.test(`${e.title ?? ""} ${e.subtitle ?? ""}`)
+                                ? "bg-sky-500/10 text-sky-700"
+                                : meta.color
+                            }`}>
+                              {e.kind === "ocorrencia" && /chuva|mm\b/i.test(`${e.title ?? ""} ${e.subtitle ?? ""}`) ? (
+                                <CloudRain className="h-3.5 w-3.5" />
+                              ) : (
+                                <Icon className="h-3.5 w-3.5" />
+                              )}
                             </span>
                             <div className="flex flex-wrap items-start justify-between gap-2 rounded-md border bg-card p-3">
                               <div className="grid gap-0.5">
                                 <div className="flex items-center gap-2">
-                                  <Badge variant="outline">{meta.label}</Badge>
+                                  <Badge variant="outline">{e.kind === "ocorrencia" && /chuva|mm\b/i.test(`${e.title ?? ""} ${e.subtitle ?? ""}`) ? "Chuva" : meta.label}</Badge>
                                   <span className="text-sm font-medium">{e.title}</span>
                                 </div>
                                 {e.subtitle && <span className="text-xs text-muted-foreground">{e.subtitle}</span>}

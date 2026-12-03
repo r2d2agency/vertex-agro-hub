@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Loader2, Pencil, Trees } from "lucide-react";
+import { AlertTriangle, CalendarDays, CloudRain, Loader2, Pencil, Trees } from "lucide-react";
 import { getFieldMe, listFieldTappers, listFieldTapperTables, listFieldTappingTables, type FieldMe, type FieldTapper, type FieldTapperTable } from "@/lib/field.functions";
 import { listHistory, type HistoryEvent } from "@/lib/historico.functions";
 import { correctTappingRecord, listTappingRecords, listTappingTasks, type TappingRecord, type TappingTask, TASK_EXTENTS, END_PERIODS } from "@/lib/sangrias.functions";
@@ -39,6 +39,7 @@ const PERIODS = [
   { value: "hoje", label: "Hoje" },
   { value: "dia", label: "Escolher data" },
   { value: "semana", label: "7 dias" },
+  { value: "quinzena", label: "15 dias" },
   { value: "mes", label: "30 dias" },
   { value: "custom", label: "Personalizado" },
 ] as const;
@@ -108,7 +109,7 @@ function rangeFor(period: Period, custom: IsoRange | null, selectedDate: string)
   if (period === "custom") return custom ?? isoRange();
   if (period === "dia") return { from: selectedDate, to: selectedDate };
   if (period === "hoje") return { from: to, to };
-  const days = period === "semana" ? 7 : 30;
+  const days = period === "semana" ? 7 : period === "quinzena" ? 15 : 30;
   return { from: getLocalIsoDate(new Date(Date.now() - (days - 1) * 86400000)), to };
 }
 
@@ -511,9 +512,12 @@ function HistoricoPage() {
       const when = tappingRecordMoment(r);
       return Number.isNaN(when.getTime()) ? [] : [new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(when)];
     }));
-    const periodDays = period === "hoje" || period === "dia" ? 1 : period === "semana" ? 7 : period === "custom" && custom
-      ? Math.round((new Date(`${custom.to}T15:00:00.000Z`).getTime() - new Date(`${custom.from}T15:00:00.000Z`).getTime()) / 86400000) + 1
-      : 30;
+    const periodDays = period === "hoje" || period === "dia" ? 1
+      : period === "semana" ? 7
+      : period === "quinzena" ? 15
+      : period === "custom" && custom
+        ? Math.round((new Date(`${custom.to}T15:00:00.000Z`).getTime() - new Date(`${custom.from}T15:00:00.000Z`).getTime()) / 86400000) + 1
+        : 30;
     return { total: tapperRecords.length, daysWithRecord: days.size, periodDays };
   }, [tapperRecords, period, custom]);
 
@@ -646,6 +650,15 @@ function HistoricoPage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="mb-1 flex items-center gap-2">
+                            {e.kind === "ocorrencia" && /chuva|mm\b/i.test(`${e.title ?? ""} ${e.subtitle ?? ""}`) ? (
+                              <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-sky-500/15 text-sky-700" title="Chuva">
+                                <CloudRain className="h-3.5 w-3.5" />
+                              </span>
+                            ) : e.kind === "ocorrencia" ? (
+                              <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-destructive/15 text-destructive" title="Ocorrência">
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                              </span>
+                            ) : null}
                             <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase ${KIND_STYLE[e.kind] ?? "bg-muted text-muted-foreground"}`}>
                               {KIND_LABEL[e.kind] ?? e.kind}
                             </span>

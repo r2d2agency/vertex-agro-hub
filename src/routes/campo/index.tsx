@@ -100,6 +100,7 @@ function FieldHome() {
   const [checkinSheetOpen, setCheckinSheetOpen] = useState(false);
   const [checkinCoords, setCheckinCoords] = useState<Coords | null>(null);
   const [sangriaSummary, setSangriaSummary] = useState<SangriaSummary>({ possible: [], remaining: [], done: [], overdue: [], rain: [], early: [], replacement: [] });
+  const [rainDaysCount, setRainDaysCount] = useState(0);
   // `${companyId}:${code}` → nome da tarefa, para exibir rótulo em vez de código.
   const [taskNames, setTaskNames] = useState<Map<string, string>>(new Map());
   // companyId → (tableId → nome), para mostrar o nome da tabela no detalhe.
@@ -108,8 +109,8 @@ function FieldHome() {
   const [earlyCode, setEarlyCode] = useState("/");
   // 0 = mês atual, -1 = mês anterior, -2 = dois meses atrás…
   const [monthOffset, setMonthOffset] = useState(0);
-  // Mantém a visão conhecida pela equipe no histórico: os últimos 7 dias.
-  const [period, setPeriod] = useState<(typeof PERIOD_OPTIONS)[number]["value"]>("semana");
+  // Padrão do monitor: mostrar o dia atual.
+  const [period, setPeriod] = useState<(typeof PERIOD_OPTIONS)[number]["value"]>("hoje");
   const [sangriaDetail, setSangriaDetail] = useState<SangriaCategory | null>(null);
   const [selectedTapper, setSelectedTapper] = useState<SangriaDay | null>(null);
 
@@ -218,6 +219,11 @@ function FieldHome() {
           });
           return map;
         }, new Map<string, Set<string>>());
+        const totalRainDays = safe("os dias de chuva", () => {
+          let total = 0;
+          for (const days of rainDaysByFarm.values()) total += days.size;
+          return total;
+        }, 0);
         // Código → nome, do catálogo de cada empresa. É o nome que a UI
         // mostra; o código serve só de chave de junção.
         const catalog = safe("o catalogo de tarefas", () => {
@@ -375,7 +381,10 @@ function FieldHome() {
             summary.early.push(day);
           }
         }
-        if (!cancelled) setSangriaSummary(summary);
+        if (!cancelled) {
+          setSangriaSummary(summary);
+          setRainDaysCount(totalRainDays);
+        }
       } catch (error) {
         // A mensagem real importa: sem ela, qualquer falha vira o mesmo
         // "não foi possível carregar", sem pista de onde veio.
@@ -501,6 +510,7 @@ function FieldHome() {
           <SummaryCell value={sangriaSummary.remaining.length} label="Saldo" tone="warning" onClick={() => setSangriaDetail("remaining")} />
           <SummaryCell value={sangriaSummary.overdue.length} label="Atrasadas" tone="destructive" onClick={() => setSangriaDetail("overdue")} />
           <SummaryCell value={sangriaSummary.rain.length} label="Justificada por chuva" tone="warning" onClick={() => setSangriaDetail("rain")} />
+          <SummaryCell value={rainDaysCount} label="Dias de chuva" tone="warning" onClick={() => setSangriaDetail("rain")} />
           <SummaryCell value={sangriaSummary.early.length} label="Adiantamento" tone="warning" onClick={() => setSangriaDetail("early")} />
           <SummaryCell value={sangriaSummary.replacement.length} label="Reposição" tone="primary" onClick={() => setSangriaDetail("replacement")} />
         </div>
