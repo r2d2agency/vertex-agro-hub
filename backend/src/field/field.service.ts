@@ -6,7 +6,24 @@ import { CompanyAccess } from '../common/company-access';
 import {
   CreatePhotoDto, CreateStimulationDto, UpdatePhotoDto, UpdateStimulationDto,
   CreateProductionDeliveryDto,
+  CreateStimulationConcentrationDto, UpdateStimulationConcentrationDto,
+  CreateStimulationProductDto, UpdateStimulationProductDto,
 } from './dto';
+
+const DEFAULT_STIM_PRODUCTS = ['Ethephon 48%', 'Ethephon 25%', 'Ethephon 5%', 'Outro'];
+
+// Tabela padrão de concentração (Ethephon 10% diluído) usada na primeira vez
+// que a empresa abre o cadastro. Depois disso cada empresa edita a sua.
+const DEFAULT_STIM_CONCENTRATIONS = [
+  { percent: 1.0, doseMl: 13.9, ratio: '9/1' },
+  { percent: 1.1, doseMl: 15.4, ratio: '8/1' },
+  { percent: 1.3, doseMl: 17.4, ratio: '7/1' },
+  { percent: 1.4, doseMl: 19.8, ratio: '6/1' },
+  { percent: 1.7, doseMl: 23.2, ratio: '5/1' },
+  { percent: 2.0, doseMl: 27.8, ratio: '4/1' },
+  { percent: 2.5, doseMl: 34.7, ratio: '3/1' },
+  { percent: 3.3, doseMl: 46.3, ratio: '2/1' },
+];
 
 const TIMEZONE = 'America/Sao_Paulo';
 const DEFAULT_CHECKIN_RADIUS_M = 200;
@@ -408,6 +425,89 @@ export class FieldService {
       where: { id },
       data: { isDeleted: true, deletedAt: getNow(), updatedById: userId, version: { increment: 1 } },
     });
+  }
+
+  // ---------- Concentrações de estimulação ----------
+  async listStimulationConcentrations(userId: string, companyId: string) {
+    await this.access.ensureCompany(userId, companyId);
+    const total = await this.prisma.stimulationConcentration.count({ where: { companyId } });
+    if (total === 0) {
+      await this.prisma.stimulationConcentration.createMany({
+        data: DEFAULT_STIM_CONCENTRATIONS.map((c, i) => ({ ...c, companyId, sortOrder: i })),
+      });
+    }
+    return this.prisma.stimulationConcentration.findMany({
+      where: { companyId, isDeleted: false },
+      orderBy: [{ percent: 'asc' }, { sortOrder: 'asc' }],
+    });
+  }
+
+  async createStimulationConcentration(userId: string, dto: CreateStimulationConcentrationDto) {
+    await this.access.ensureCompany(userId, dto.companyId);
+    return this.prisma.stimulationConcentration.create({
+      data: { ...dto, ratio: dto.ratio.trim() },
+    });
+  }
+
+  async updateStimulationConcentration(userId: string, id: string, dto: UpdateStimulationConcentrationDto) {
+    const cur = await this.prisma.stimulationConcentration.findUnique({ where: { id } });
+    if (!cur || cur.isDeleted) throw new NotFoundException();
+    await this.access.ensureCompany(userId, cur.companyId);
+    return this.prisma.stimulationConcentration.update({
+      where: { id },
+      data: { ...dto, ...(dto.ratio ? { ratio: dto.ratio.trim() } : {}) },
+    });
+  }
+
+  async deleteStimulationConcentration(userId: string, id: string) {
+    const cur = await this.prisma.stimulationConcentration.findUnique({ where: { id } });
+    if (!cur || cur.isDeleted) throw new NotFoundException();
+    await this.access.ensureCompany(userId, cur.companyId);
+    await this.prisma.stimulationConcentration.update({ where: { id }, data: { isDeleted: true } });
+    return { ok: true };
+  }
+
+  // ---------- Produtos de estimulação ----------
+  async listStimulationProducts(userId: string, companyId: string) {
+    await this.access.ensureCompany(userId, companyId);
+    const total = await this.prisma.stimulationProduct.count({ where: { companyId } });
+    if (total === 0) {
+      await this.prisma.stimulationProduct.createMany({
+        data: DEFAULT_STIM_PRODUCTS.map((name, i) => ({ name, companyId, sortOrder: i })),
+      });
+    }
+    return this.prisma.stimulationProduct.findMany({
+      where: { companyId, isDeleted: false },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  async createStimulationProduct(userId: string, dto: CreateStimulationProductDto) {
+    await this.access.ensureCompany(userId, dto.companyId);
+    const last = await this.prisma.stimulationProduct.findFirst({
+      where: { companyId: dto.companyId }, orderBy: { sortOrder: 'desc' }, select: { sortOrder: true },
+    });
+    return this.prisma.stimulationProduct.create({
+      data: { ...dto, name: dto.name.trim(), sortOrder: dto.sortOrder ?? (last?.sortOrder ?? -1) + 1 },
+    });
+  }
+
+  async updateStimulationProduct(userId: string, id: string, dto: UpdateStimulationProductDto) {
+    const cur = await this.prisma.stimulationProduct.findUnique({ where: { id } });
+    if (!cur || cur.isDeleted) throw new NotFoundException();
+    await this.access.ensureCompany(userId, cur.companyId);
+    return this.prisma.stimulationProduct.update({
+      where: { id },
+      data: { ...dto, ...(dto.name ? { name: dto.name.trim() } : {}) },
+    });
+  }
+
+  async deleteStimulationProduct(userId: string, id: string) {
+    const cur = await this.prisma.stimulationProduct.findUnique({ where: { id } });
+    if (!cur || cur.isDeleted) throw new NotFoundException();
+    await this.access.ensureCompany(userId, cur.companyId);
+    await this.prisma.stimulationProduct.update({ where: { id }, data: { isDeleted: true } });
+    return { ok: true };
   }
 
   // ---------- Photos ----------

@@ -60,12 +60,12 @@ import {
 } from "@/lib/people.functions";
 import { listOccurrences, OCC_TYPES, type Occurrence } from "@/lib/ocorrencias.functions";
 import { listTappingRecords, type TappingRecord } from "@/lib/sangrias.functions";
-import { STIM_CONCENTRATIONS } from "@/lib/estimulacoes.functions";
+import { stimConcentrationOptions, useStimConcentrations } from "@/lib/stim-concentrations";
+import { stimProductOptions, useStimProducts } from "@/lib/stim-products";
 import { listAlertEvents, type AlertEvent } from "@/lib/alertas.functions";
 import { listInsights, type AiInsight } from "@/lib/ai.functions";
 import { listHistory, type HistoryEvent } from "@/lib/historico.functions";
 
-const STIM_PRODUCTS = ["Ethephon 48%", "Ethephon 25%", "Ethephon 5%", "Outro"];
 import { listTasks, createTask, TASK_CATEGORIES, type ScheduledTask } from "@/lib/agenda.functions";
 import { getLocalIsoDate, getLocalIsoString } from "@/lib/date-utils";
 import { onOpenFieldAlerts, setFieldAlertCount } from "@/lib/field-notifications";
@@ -129,9 +129,16 @@ function ConsultorFormPage() {
   const [stimTapperId, setStimTapperId] = useState("");
   const [stimTables, setStimTables] = useState<FieldTapperTable[]>([]);
   const [stimTableId, setStimTableId] = useState("");
-  const [stimProduct, setStimProduct] = useState(STIM_PRODUCTS[0]);
+  const [stimProduct, setStimProduct] = useState("");
   const [stimConcentration, setStimConcentration] = useState("");
   const [stimDose, setStimDose] = useState("2,5");
+  const { rows: concRows } = useStimConcentrations(
+    me?.assignments.find((a) => a.farm.id === selectedFarmId)?.farm.companyId || me?.companies?.[0]?.id,
+  );
+  const { names: productNames } = useStimProducts(
+    me?.assignments.find((a) => a.farm.id === selectedFarmId)?.farm.companyId || me?.companies?.[0]?.id,
+  );
+  useEffect(() => { if (!stimProduct && productNames[0]) setStimProduct(productNames[0]); }, [stimProduct, productNames]);
   const [stimPercent, setStimPercent] = useState("");
   const [stimReason, setStimReason] = useState("");
   const [stimScheduling, setStimScheduling] = useState(false);
@@ -1401,7 +1408,7 @@ function ConsultorFormPage() {
                 onChange={(e) => setStimProduct(e.target.value)}
                 className="rounded-xl border border-border/60 bg-background px-2 py-2 text-xs"
               >
-                {STIM_PRODUCTS.map((p) => <option key={p} value={p}>{p}</option>)}
+                {stimProductOptions(productNames, stimProduct).map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
               <select
                 value={stimConcentration}
@@ -1409,7 +1416,7 @@ function ConsultorFormPage() {
                 className="rounded-xl border border-border/60 bg-background px-2 py-2 text-xs"
               >
                 <option value="">Concentração</option>
-                {STIM_CONCENTRATIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                {stimConcentrationOptions(concRows, stimConcentration).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
 

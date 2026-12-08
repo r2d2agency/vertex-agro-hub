@@ -26,9 +26,9 @@ import {
   type ScheduledTask, type TaskInput, type StimulationTaskMeta,
 } from "@/lib/agenda.functions";
 import { listFieldTappers, listFieldTapperTables, type FieldTapper, type FieldTapperTable } from "@/lib/field.functions";
-import { STIM_CONCENTRATIONS } from "@/lib/estimulacoes.functions";
+import { stimConcentrationOptions, useStimConcentrations } from "@/lib/stim-concentrations";
+import { stimProductOptions, useStimProducts } from "@/lib/stim-products";
 
-const STIM_PRODUCTS = ["Ethephon 48%", "Ethephon 25%", "Ethephon 5%", "Outro"];
 
 export const Route = createFileRoute("/_authenticated/agenda")({
   head: () => ({ meta: [
@@ -282,8 +282,11 @@ function TaskDialog({
   const [stimTappers, setStimTappers] = useState<FieldTapper[]>([]);
   const [stimTableId, setStimTableId] = useState("");
   const [stimTables, setStimTables] = useState<FieldTapperTable[]>([]);
-  const [stimProduct, setStimProduct] = useState(STIM_PRODUCTS[0]);
+  const [stimProduct, setStimProduct] = useState("");
   const [stimConcentration, setStimConcentration] = useState("");
+  const { rows: concRows } = useStimConcentrations(companyId);
+  const { names: productNames } = useStimProducts(companyId);
+  useEffect(() => { if (!stimProduct && productNames[0]) setStimProduct(productNames[0]); }, [stimProduct, productNames]);
   const [stimDose, setStimDose] = useState("");
   const [stimPercent, setStimPercent] = useState("");
   const [stimReason, setStimReason] = useState("");
@@ -307,14 +310,14 @@ function TaskDialog({
       const meta = (initial.meta ?? {}) as Partial<StimulationTaskMeta>;
       setStimTapperId(meta.tapperId ?? "");
       setStimTableId(meta.tappingTableId ?? "");
-      setStimProduct(meta.product ?? STIM_PRODUCTS[0]);
+      setStimProduct(meta.product ?? "");
       setStimConcentration(meta.concentration ?? "");
       setStimDose(meta.doseMlPerTree != null ? String(meta.doseMlPerTree) : "");
       setStimPercent(meta.sangradorPercent != null ? String(meta.sangradorPercent) : "");
       setStimReason(meta.reason ?? "");
     } else {
       setValues({ ...empty, scheduledAt: nowIso() });
-      setStimTapperId(""); setStimTableId(""); setStimProduct(STIM_PRODUCTS[0]);
+      setStimTapperId(""); setStimTableId(""); setStimProduct("");
       setStimConcentration(""); setStimDose(""); setStimPercent(""); setStimReason("");
     }
   }, [open, initial]);
@@ -438,14 +441,14 @@ function TaskDialog({
                     <Label>Produto</Label>
                     <Select value={stimProduct} onValueChange={setStimProduct}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>{STIM_PRODUCTS.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                      <SelectContent>{stimProductOptions(productNames, stimProduct).map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <div>
                     <Label>Concentração</Label>
                     <Select value={stimConcentration} onValueChange={setStimConcentration}>
                       <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                      <SelectContent>{STIM_CONCENTRATIONS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                      <SelectContent>{stimConcentrationOptions(concRows, stimConcentration).map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <div>

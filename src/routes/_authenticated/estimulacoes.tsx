@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Pencil, Trash2, FlaskConical, Download } from "lucide-react";
+import { Plus, Pencil, Trash2, FlaskConical, Download, Package } from "lucide-react";
 import { toast } from "sonner";
 import { downloadCsv, fmtDateBR } from "@/lib/csv";
 import { PageHeader } from "@/components/vertex/page-header";
@@ -24,8 +24,12 @@ import { listTappers } from "@/lib/tappers.functions";
 import { listTappingTables } from "@/lib/tabelas.functions";
 import {
   createStimulation, deleteStimulation, listStimulations, updateStimulation,
-  STIM_METHODS, STIM_CONCENTRATIONS, type Stimulation, type StimulationInput,
+  STIM_METHODS, type Stimulation, type StimulationInput,
 } from "@/lib/estimulacoes.functions";
+import { stimConcentrationDose, stimConcentrationOptions, useStimConcentrations } from "@/lib/stim-concentrations";
+import { StimConcentrationsDialog } from "@/components/vertex/stim-concentrations-dialog";
+import { StimProductsDialog } from "@/components/vertex/stim-products-dialog";
+import { stimProductOptions, useStimProducts } from "@/lib/stim-products";
 
 export const Route = createFileRoute("/_authenticated/estimulacoes")({
   head: () => ({ meta: [
@@ -53,6 +57,10 @@ function EstimulacoesPage() {
   const [editing, setEditing] = useState<Stimulation | null>(null);
   const [form, setForm] = useState<StimulationInput>(EMPTY);
   const [pendingDelete, setPendingDelete] = useState<Stimulation | null>(null);
+  const [concOpen, setConcOpen] = useState(false);
+  const { rows: concRows, reload: reloadConc } = useStimConcentrations(companyId);
+  const [prodOpen, setProdOpen] = useState(false);
+  const { names: productNames, reload: reloadProducts } = useStimProducts(companyId);
 
   const { data: farms = [] } = useQuery({
     queryKey: ["farms", companyId],
@@ -164,6 +172,12 @@ function EstimulacoesPage() {
         
         actions={
           <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setConcOpen(true)} disabled={!companyId}>
+              <FlaskConical className="h-4 w-4" /> Concentrações
+            </Button>
+            <Button variant="outline" onClick={() => setProdOpen(true)} disabled={!companyId}>
+              <Package className="h-4 w-4" /> Produtos
+            </Button>
             <Button variant="outline" onClick={exportCsv} disabled={!items.length}>
               <Download className="h-4 w-4" /> CSV
             </Button>
@@ -308,7 +322,12 @@ function EstimulacoesPage() {
             </div>
             <div className="grid gap-1">
               <Label>Produto *</Label>
-              <Input value={form.product} onChange={(e) => setForm({ ...form, product: e.target.value })} placeholder="ex.: Ethrel" />
+              <Select value={form.product || undefined} onValueChange={(v) => setForm({ ...form, product: v })}>
+                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                <SelectContent>
+                  {stimProductOptions(productNames, form.product).map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid gap-1">
               <Label>Concentração</Label>
@@ -316,9 +335,14 @@ function EstimulacoesPage() {
                 <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">—</SelectItem>
-                  {STIM_CONCENTRATIONS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  {stimConcentrationOptions(concRows, form.concentration).map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                 </SelectContent>
               </Select>
+              {stimConcentrationDose(concRows, form.concentration) != null && (
+                <span className="text-xs text-muted-foreground">
+                  Dosagem da tabela: {stimConcentrationDose(concRows, form.concentration)!.toLocaleString("pt-BR")} mL
+                </span>
+              )}
             </div>
             <div className="grid gap-1">
               <Label>Método</Label>
@@ -366,6 +390,13 @@ function EstimulacoesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {companyId && (
+        <>
+          <StimConcentrationsDialog companyId={companyId} open={concOpen} onOpenChange={setConcOpen} onChanged={reloadConc} />
+          <StimProductsDialog companyId={companyId} open={prodOpen} onOpenChange={setProdOpen} onChanged={reloadProducts} />
+        </>
+      )}
 
       <AlertDialog open={!!pendingDelete} onOpenChange={(o) => !o && setPendingDelete(null)}>
         <AlertDialogContent>

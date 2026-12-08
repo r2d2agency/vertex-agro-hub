@@ -5,7 +5,8 @@ import {
   getFieldMe, submitStimulation, listFieldTappers, listFieldTappingTables,
   type FieldMe, type FieldTapper, type FieldTappingTable,
 } from "@/lib/field.functions";
-import { STIM_CONCENTRATIONS } from "@/lib/estimulacoes.functions";
+import { stimConcentrationOptions, useStimConcentrations } from "@/lib/stim-concentrations";
+import { stimProductOptions, useStimProducts } from "@/lib/stim-products";
 import { uploadFile } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,6 @@ import { getLocalIsoDate } from "@/lib/date-utils";
 
 export const Route = createFileRoute("/campo/estimulacao")({ component: EstimulacaoPage });
 
-const PRODUCTS = ["Ethephon 48%", "Ethephon 25%", "Ethephon 5%", "Outro"];
 
 function EstimulacaoPage() {
   const nav = useNavigate();
@@ -30,7 +30,7 @@ function EstimulacaoPage() {
   const [tappers, setTappers] = useState<FieldTapper[]>([]);
   const [tables, setTables] = useState<FieldTappingTable[]>([]);
   const [tappingTableId, setTappingTableId] = useState("");
-  const [product, setProduct] = useState(PRODUCTS[0]);
+  const [product, setProduct] = useState("");
   const [concentration, setConcentration] = useState("");
   const [dose, setDose] = useState("2,5");
   const [realizadas, setRealizadas] = useState("");
@@ -45,6 +45,9 @@ function EstimulacaoPage() {
   const plots = farm?.plots ?? [];
   const plot = plots.find((p) => p.id === plotId);
   const tapper = tappers.find((t) => t.id === tapperId);
+  const { rows: concRows } = useStimConcentrations(farm?.companyId);
+  const { names: productNames } = useStimProducts(farm?.companyId);
+  useEffect(() => { if (!product && productNames[0]) setProduct(productNames[0]); }, [product, productNames]);
 
   useEffect(() => {
     setPlotId(""); setTapperId(""); setTappingTableId("");
@@ -133,7 +136,7 @@ function EstimulacaoPage() {
         <div>
           <Label className="mb-2 block text-xs font-medium text-muted-foreground">Produto</Label>
           <div className="grid grid-cols-2 gap-2">
-            {PRODUCTS.map((p) => (
+            {stimProductOptions(productNames, product).map((p) => (
               <ChipToggle key={p} active={product === p} label={p} onClick={() => setProduct(p)} />
             ))}
           </div>
@@ -141,7 +144,7 @@ function EstimulacaoPage() {
         <F label="Concentração">
           <Select value={concentration} onValueChange={setConcentration}>
             <SelectTrigger className="h-11 rounded-xl"><SelectValue placeholder="Selecione" /></SelectTrigger>
-            <SelectContent>{STIM_CONCENTRATIONS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+            <SelectContent>{stimConcentrationOptions(concRows, concentration).map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
           </Select>
         </F>
         <F label="Dosagem"><div className="flex items-center gap-2"><Input className="h-11 rounded-xl" inputMode="decimal" value={dose} onChange={(e) => setDose(e.target.value)} /><span className="text-xs text-muted-foreground">ml/árvore</span></div></F>

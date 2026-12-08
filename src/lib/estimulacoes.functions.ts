@@ -7,7 +7,6 @@ export const STIM_METHODS = [
   { value: "outro", label: "Outro" },
 ] as const;
 
-export const STIM_CONCENTRATIONS = Array.from({ length: 9 }, (_, i) => `${i + 1}/1`);
 
 export type Stimulation = {
   id: string;

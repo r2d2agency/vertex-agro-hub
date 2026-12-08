@@ -3,9 +3,9 @@
 > Fonte única para retomar o trabalho entre sessões. Atualizado automaticamente pelo assistente.
 
 ## Status atual
-- **Objetivo:** Ajustes do documento "ajustes sistema" (2026-12-08): replicar no consultor o resumo do monitor, indicadores de sangradores e kg/árvore, alertas como notificação e tabela obrigatória na estimulação.
-- **Última ação:** Resumo de sangrias do monitor extraído para `SangriaSummarySection` e reutilizado no painel da fazenda do consultor ("Resumo do dia", padrão Hoje, com Dias de chuva). Abaixo dele: quantidade de sangradores e card de produtividade kg/árvore (previsto × realizado) no mesmo período. "Alertas da fazenda" virou aviso de notificação; sino do topo mostra contagem e abre a lista de alertas. Agendar estimulação exige tabela.
-- **Estado:** Alterações na branch `claude/sistema-ajustes-2b57b6`, não commitadas. Type-check (com stub temporário para `date-fns`) sem erros nos arquivos alterados; build local bloqueado pelo `lucide-react` corrompido em node_modules (já conhecido).
+- **Objetivo:** Ajustes do documento "ajustes sistema" (2026-12-08) e cadastros editáveis de estimulação (tabela de concentração e produtos).
+- **Última ação:** Criado cadastro de concentrações de estimulação por empresa (tabela `stimulation_concentrations`: percent, dose_ml, ratio). Botão "Concentrações" na tela Estimulações abre a tabela para incluir/editar/excluir; seletores do painel, Agenda, consultor e app de campo passaram a usar o cadastro. Também criado cadastro de produtos (`stimulation_products`, com ativo/inativo) no botão "Produtos"; só ativos aparecem nos seletores.
+- **Estado:** Cadastro de concentrações implementado, ainda não commitado. Type-check do frontend sem erros nos arquivos alterados; schema Prisma validado; backend sem type-check local (node_modules do backend incompleto).
 - **Branch:** claude/sistema-ajustes-2b57b6
 
 ## Lógica / Domínio
@@ -35,6 +35,10 @@
 ## Arquivos envolvidos
 | Arquivo | Motivo da alteração/uso | Status |
 | --- | --- | --- |
+| `backend/src/field/field.{controller,service}.ts`, `dto.ts` | CRUD `/stimulation-concentrations` por empresa; semeia a tabela padrão na primeira listagem | alterado |
+| `src/lib/stim-concentrations.ts` | API, cache offline (IDB), tabela padrão e hook `useStimConcentrations` para os seletores | criado |
+| `src/components/vertex/stim-concentrations-dialog.tsx` | Tela de cadastro/edição da tabela de concentração (aberta pelo botão "Concentrações" em Estimulações) | criado |
+| `src/lib/stim-products.ts`, `src/components/vertex/stim-products-dialog.tsx` | Cadastro de produtos de estimulação (ativar/desativar) e hook `useStimProducts` para os seletores | criado |
 | `src/routes/campo/index.tsx` | Resumo de sangrias do monitor: período padrão "Hoje"; soma `rainDaysCount` (dias com ocorrência clima/chuva no período por fazenda) e exibe card "Dias de chuva" | alterado |
 | `src/routes/campo/historico.tsx` | Histórico do campo: opção "15 dias" no filtro; ícone dedicado para chuva (`CloudRain`) e para outras ocorrências (`AlertTriangle`) na linha do tempo | alterado |
 | `src/routes/_authenticated/historico.tsx` | Histórico autenticado: ícone/cor/badge separado para chuva vs ocorrência | alterado |
@@ -102,7 +106,7 @@
 - Uma página “Vertex temporariamente indisponível” não corresponde ao HTML do fallback local do worker; a versão v12 passou a tentar servir o shell cacheado também quando o servidor responde HTTP 5xx. A entrada esperada do app é `/campo`; a própria rota envia para `/auth` quando não há sessão.
 - Se a raiz do host responder 404 enquanto `/campo` funciona, o worker usa o shell de `/campo` para a navegação raiz. Navegação agora é cache-first: deve servir primeiro o HTML já instalado, sem esperar por fetch online.
 - Kg/árvore do consultor: produção prevista não tem campo próprio; o app grava "Prevista: N kg" em `deliveries.notes`, e o card lê dali. Se surgir campo estruturado, trocar a leitura.
-- Concentrações (`STIM_CONCENTRATIONS`, 1/1…9/1) e produtos de estimulação (`STIM_PRODUCTS`) são listas fixas no código, sem cadastro; pendente decidir se viram cadastro por empresa.
+- Concentrações de estimulação agora são cadastro por empresa (`stimulation_concentrations`). Na primeira listagem a API semeia a tabela padrão (1,0%·13,9 mL·9/1 … 3,3%·46,3 mL·2/1). O campo `stimulations.concentration` continua texto e grava "1,0% (9/1)"; registros antigos ("9/1") seguem exibidos. Front cai na tabela padrão sem rede/cache. Produtos de estimulação também viraram cadastro (`stimulation_products`: name, active); semeados com Ethephon 48%/25%/5% e Outro; desativar esconde dos seletores sem apagar histórico; o campo `stimulations.product` continua texto.
 
 ## Pendências / Próximos passos
 - [x] Validar build após instalar as dependências locais ausentes (Node 22).
@@ -118,10 +122,12 @@
 - [ ] Revalidar builds do frontend e backend após restaurar dependências locais (`lucide-react`/`date-fns` incompletos no frontend; Nest CLI ausente no backend).
 - [ ] Validar em aparelho a correção de marcações, especialmente usuário/horário da auditoria, registro de domingo lançado na segunda-feira e valores de chuva no histórico.
 - [ ] Validar no aparelho do consultor: Resumo do dia, kg/árvore, sino com contador e estimulação com tabela obrigatória.
-- [ ] Decidir se concentração/produto de estimulação viram cadastro (hoje fixos no código).
+- [x] Concentração de estimulação virou cadastro por empresa.
+- [x] Produto de estimulação virou cadastro com ativar/desativar.
+- [ ] Após deploy, conferir migration `20261208120000_stimulation_concentrations` e a tela Estimulações → Concentrações.
 
 ## Migrations / Banco
-- **Migrations relevantes:** 
+- **Migrations relevantes:** `20261208120000_stimulation_concentrations` (tabelas `stimulation_concentrations`: company_id, percent, dose_ml, ratio, sort_order, is_deleted; e `stimulation_products`: company_id, name, active, sort_order, is_deleted).
 - **Tipos/Enums:** 
 - **RLS/Permissões:** 
 
@@ -163,6 +169,7 @@
 | 2026-11-25 | Tela de sincronização do app ganhou retry individual e limpeza de todos os itens com falha; funções `retryOutboxItem`/`clearFailedOutboxItems` adicionadas à fila. |
 | 2026-12-03 | Monitor/campo: filtro de período padrão "Hoje"; card "Dias de chuva" soma dias com ocorrência clima/chuva no período. Histórico campo/autenticado: ícones separados para chuva e ocorrência. Pré-cadastro sangrador: "Meeiro"→"Parceiro" e "% da tarefa"→"% da parceria". |
 | 2026-12-08 | Ajustes do documento "ajustes sistema": consultor ganhou Resumo do dia igual ao monitor (componente compartilhado), quantidade de sangradores, produtividade kg/árvore (previsto/realizado), alertas como notificação no sino e tabela obrigatória ao agendar estimulação. |
+| 2026-12-08 | Cadastro editável da tabela de concentração de estimulação (concentração %, dosagem mL, relação) por empresa, com a tabela recebida como padrão; usado no painel, Agenda, consultor e app de campo. | Produtos de estimulação também viraram cadastro com ativar/desativar.
 
 ## Notas rápidas
 - Solicitação original do usuário preservada na mensagem da sessão; resumo estruturado acima. 

@@ -229,6 +229,8 @@ model Company {
   employments            PersonEmployment[]
   personDocuments        PersonDocument[]
   stimulations           Stimulation[]
+  stimulationConcentrations StimulationConcentration[]
+  stimulationProducts    StimulationProduct[]
   consultations          Consultation[]
   photos                 Photo[]
   auditLogs              AuditLog[]
@@ -912,6 +914,39 @@ model Stimulation {
   @@index([companyId, date])
   @@index([farmId])
   @@map("stimulations")
+}
+
+model StimulationConcentration {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  percent   Float
+  doseMl    Float    @map("dose_ml")
+  ratio     String
+  sortOrder Int      @default(0) @map("sort_order")
+  isDeleted Boolean  @default(false) @map("is_deleted")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, isDeleted])
+  @@map("stimulation_concentrations")
+}
+
+model StimulationProduct {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0) @map("sort_order")
+  isDeleted Boolean  @default(false) @map("is_deleted")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, isDeleted])
+  @@map("stimulation_products")
 }
 
 model Consultation {

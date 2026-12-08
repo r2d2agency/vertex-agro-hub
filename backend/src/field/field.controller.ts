@@ -9,6 +9,8 @@ import { CatalogService } from '../catalog/catalog.service';
 import {
   CreatePhotoDto, CreateStimulationDto, UpdatePhotoDto, UpdateStimulationDto,
   CreateProductionDeliveryDto,
+  CreateStimulationConcentrationDto, UpdateStimulationConcentrationDto,
+  CreateStimulationProductDto, UpdateStimulationProductDto,
 } from './dto';
 
 function need(v?: string) {
@@ -97,6 +99,42 @@ export class FieldController {
   }
   @Delete('stimulations/:id')
   deleteStim(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) { return this.svc.deleteStimulation(req.user.sub, id); }
+
+  // Tabela de concentrações (concentração %, dosagem mL, relação) por empresa.
+  @Get('stimulation-concentrations')
+  listStimConc(@Req() req: any, @Query('companyId') companyId?: string) {
+    return this.svc.listStimulationConcentrations(req.user.sub, need(companyId));
+  }
+  @Post('stimulation-concentrations')
+  createStimConc(@Req() req: any, @Body() dto: CreateStimulationConcentrationDto) {
+    return this.svc.createStimulationConcentration(req.user.sub, dto);
+  }
+  @Patch('stimulation-concentrations/:id')
+  updateStimConc(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStimulationConcentrationDto) {
+    return this.svc.updateStimulationConcentration(req.user.sub, id, dto);
+  }
+  @Delete('stimulation-concentrations/:id')
+  deleteStimConc(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.deleteStimulationConcentration(req.user.sub, id);
+  }
+
+  // Produtos de estimulação por empresa (ativos aparecem nos seletores).
+  @Get('stimulation-products')
+  listStimProd(@Req() req: any, @Query('companyId') companyId?: string) {
+    return this.svc.listStimulationProducts(req.user.sub, need(companyId));
+  }
+  @Post('stimulation-products')
+  createStimProd(@Req() req: any, @Body() dto: CreateStimulationProductDto) {
+    return this.svc.createStimulationProduct(req.user.sub, dto);
+  }
+  @Patch('stimulation-products/:id')
+  updateStimProd(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStimulationProductDto) {
+    return this.svc.updateStimulationProduct(req.user.sub, id, dto);
+  }
+  @Delete('stimulation-products/:id')
+  deleteStimProd(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.deleteStimulationProduct(req.user.sub, id);
+  }
 
   @Get('photos')
   listPhotos(@Req() req: any,

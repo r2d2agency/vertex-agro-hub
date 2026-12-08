@@ -1,5 +1,5 @@
 import {
-  IsDateString, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength,
+  IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
 
 export class CreateStimulationDto {
@@ -133,4 +133,32 @@ export class CreateScheduledTaskDto {
   @IsDateString() scheduledAt!: string;
   @IsString() priority!: string;
   @IsString() status!: string;
+}
+
+export class CreateStimulationConcentrationDto {
+  @IsUUID() companyId!: string;
+  @IsNumber() @Min(0) @Max(100) percent!: number;
+  @IsNumber() @Min(0) doseMl!: number;
+  @IsString() @MinLength(1) @MaxLength(20) ratio!: string;
+  @IsOptional() @IsInt() sortOrder?: number;
+}
+
+export class UpdateStimulationConcentrationDto {
+  @IsOptional() @IsNumber() @Min(0) @Max(100) percent?: number;
+  @IsOptional() @IsNumber() @Min(0) doseMl?: number;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(20) ratio?: string;
+  @IsOptional() @IsInt() sortOrder?: number;
+}
+
+export class CreateStimulationProductDto {
+  @IsUUID() companyId!: string;
+  @IsString() @MinLength(1) @MaxLength(120) name!: string;
+  @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() @IsInt() sortOrder?: number;
+}
+
+export class UpdateStimulationProductDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(120) name?: string;
+  @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() @IsInt() sortOrder?: number;
 }
