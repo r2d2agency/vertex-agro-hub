@@ -23,6 +23,7 @@ import {
   Video,
   ShieldCheck,
   AlertTriangle,
+  Bell,
   History,
   Star,
   Map as MapIcon,
@@ -67,6 +68,11 @@ import { listHistory, type HistoryEvent } from "@/lib/historico.functions";
 const STIM_PRODUCTS = ["Ethephon 48%", "Ethephon 25%", "Ethephon 5%", "Outro"];
 import { listTasks, createTask, TASK_CATEGORIES, type ScheduledTask } from "@/lib/agenda.functions";
 import { getLocalIsoDate, getLocalIsoString } from "@/lib/date-utils";
+import { onOpenFieldAlerts, setFieldAlertCount } from "@/lib/field-notifications";
+import { SangriaSummarySection } from "@/components/vertex/field/sangria-summary";
+import { FarmProductivityCard } from "@/components/vertex/field/farm-productivity-card";
+
+type FieldAlertItem = AlertEvent & { farmName: string; kindLabel?: string; reporter?: string };
 
 const EVAL_CATEGORIES = [
   { value: "sangria", label: "Sangria" },
@@ -98,14 +104,14 @@ function ConsultorFormPage() {
   const [farmCheckinsToday, setFarmCheckinsToday] = useState<Occurrence[]>([]);
   const [farmTappingToday, setFarmTappingToday] = useState<TappingRecord[]>([]);
   const [farmTappingTables, setFarmTappingTables] = useState<FieldTappingTable[]>([]);
-  const [farmAlerts, setFarmAlerts] = useState<AlertEvent[]>([]);
-  const [farmOpenOccurrences, setFarmOpenOccurrences] = useState<Occurrence[]>([]);
-  const [allAlerts, setAllAlerts] = useState<Array<AlertEvent & { farmName: string }>>([]);
+  // Alertas viram notificação: a lista de todas as fazendas é carregada
+  // sempre, alimenta o sino do topo e a tela "Alertas" (com filtro opcional
+  // de uma fazenda, quando aberta a partir dela).
+  const [allAlerts, setAllAlerts] = useState<FieldAlertItem[]>([]);
   const [allAlertsLoading, setAllAlertsLoading] = useState(false);
   const [alertsPeriod, setAlertsPeriod] = useState<"hoje" | "7dias" | "30dias" | "custom">("7dias");
   const [alertsCustomRange, setAlertsCustomRange] = useState<{ from: string; to: string } | null>(null);
-  const [farmAlertsPeriod, setFarmAlertsPeriod] = useState<"hoje" | "7dias" | "30dias" | "custom">("7dias");
-  const [farmAlertsCustomRange, setFarmAlertsCustomRange] = useState<{ from: string; to: string } | null>(null);
+  const [alertsFarmFilter, setAlertsFarmFilter] = useState<string | null>(null);
   const [farmInsights, setFarmInsights] = useState<AiInsight[]>([]);
   const [farmTasks, setFarmTasks] = useState<ScheduledTask[]>([]);
   const [scheduleDate, setScheduleDate] = useState("");
@@ -238,32 +244,23 @@ function ConsultorFormPage() {
       || me?.companies?.[0]?.id;
     if (!selectedFarmId || selectedFarmId === "__alertas__" || !companyId) return;
     const today = getLocalIsoDate();
-    const { from, to } = resolvePeriod(farmAlertsPeriod, farmAlertsCustomRange);
     setFarmDetailLoading(true);
     Promise.all([
       listOccurrences(companyId, { farmId: selectedFarmId, from: today, to: today }).catch(() => [] as Occurrence[]),
       listTappingRecords(companyId, { farmId: selectedFarmId, from: today, to: today }).catch(() => [] as TappingRecord[]),
-      listAlertEvents(companyId, { farmId: selectedFarmId, limit: 50 }).catch(() => [] as AlertEvent[]),
       listInsights(companyId).catch(() => [] as AiInsight[]),
       listTasks(companyId, { farmId: selectedFarmId }).catch(() => [] as ScheduledTask[]),
-      listOccurrences(companyId, { farmId: selectedFarmId, status: "aberta", from, to }).catch(() => [] as Occurrence[]),
       listFieldTappingTables(companyId).catch(() => [] as FieldTappingTable[]),
     ])
-      .then(([occurrences, tapping, alerts, insights, tasks, openOccurrences, tappingTables]) => {
+      .then(([occurrences, tapping, insights, tasks, tappingTables]) => {
         setFarmCheckinsToday(occurrences.filter((o) => o.type === "checkin"));
         setFarmTappingToday(tapping);
         setFarmTappingTables(tappingTables);
-        const filteredAlerts = alerts.filter((a) => {
-          const d = String(a.createdAt ?? "").slice(0, 10);
-          return d >= from && d <= to;
-        });
-        setFarmAlerts(filteredAlerts);
         setFarmInsights(insights.filter((i) => i.farmId === selectedFarmId));
         setFarmTasks(tasks);
-        setFarmOpenOccurrences(openOccurrences.filter((o) => o.type !== "checkin"));
       })
       .finally(() => setFarmDetailLoading(false));
-  }, [selectedFarmId, me, farmAlertsPeriod, farmAlertsCustomRange]);
+  }, [selectedFarmId, me]);
 
   const resolvePeriod = (period: "hoje" | "7dias" | "30dias" | "custom", custom: { from: string; to: string } | null) => {
     const today = getLocalIsoDate();
@@ -275,12 +272,15 @@ function ConsultorFormPage() {
     return { from, to };
   };
 
-  // Visão "Alertas": eventos e ocorrências abertas de todas as fazendas.
+  // Alertas (eventos e ocorrências abertas) de todas as fazendas do consultor.
+  // Carregados sempre: alimentam o sino de notificações do topo, o aviso no
+  // painel da fazenda e a tela "Alertas".
   useEffect(() => {
-    if (selectedFarmId !== "__alertas__" || !me) return;
+    if (!me) return;
     const farms = me.assignments ?? [];
     const companyIds = Array.from(new Set(farms.map((a) => a.farm.companyId)));
     if (companyIds.length === 0) return;
+    let cancelled = false;
     setAllAlertsLoading(true);
     const { from, to } = resolvePeriod(alertsPeriod, alertsCustomRange);
     Promise.all([
@@ -288,8 +288,9 @@ function ConsultorFormPage() {
       Promise.all(farms.map((a) => listOccurrences(a.farm.companyId, { farmId: a.farm.id, status: "aberta", from, to }).catch(() => [] as Occurrence[]))),
     ])
       .then(([alertLists, occurrenceLists]) => {
+        if (cancelled) return;
         const farmNameById = new Map(farms.map((a) => [a.farm.id, a.farm.name]));
-        const items: Array<AlertEvent & { farmName: string }> = [];
+        const items: FieldAlertItem[] = [];
         alertLists.flat().forEach((a) => {
           const d = String(a.createdAt ?? "").slice(0, 10);
           if (d < from || d > to) return;
@@ -305,12 +306,25 @@ function ConsultorFormPage() {
             title: o.title,
             message: o.description,
             createdAt: o.date,
-          } as AlertEvent & { farmName: string });
+            kindLabel: OCC_TYPES.find((t) => t.value === o.type)?.label ?? o.type,
+            reporter: o.responsible ?? undefined,
+          } as FieldAlertItem);
         });
         setAllAlerts(items.sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt))));
       })
-      .finally(() => setAllAlertsLoading(false));
-  }, [selectedFarmId, me, alertsPeriod, alertsCustomRange]);
+      .finally(() => { if (!cancelled) setAllAlertsLoading(false); });
+    return () => { cancelled = true; };
+  }, [me, alertsPeriod, alertsCustomRange]);
+
+  // Publica a contagem no sino do topo e atende ao toque nele.
+  useEffect(() => { setFieldAlertCount(allAlerts.length); }, [allAlerts]);
+  useEffect(() => () => setFieldAlertCount(0), []);
+  useEffect(() => onOpenFieldAlerts(() => {
+    setMode("tabs");
+    setTab("painel");
+    setAlertsFarmFilter(null);
+    setSelectedFarmId("__alertas__");
+  }), []);
 
   // Histórico da fazenda selecionada — reage ao intervalo de datas escolhido na aba.
   useEffect(() => {
@@ -519,7 +533,13 @@ function ConsultorFormPage() {
     setStimTables([]); setStimTableId("");
     const companyId = me?.assignments.find((a) => a.farm.id === selectedFarmId)?.farm.companyId;
     if (!companyId || !stimTapperId) return;
-    listFieldTapperTables(companyId, stimTapperId).then(setStimTables).catch(() => setStimTables([]));
+    listFieldTapperTables(companyId, stimTapperId)
+      .then((tables) => {
+        setStimTables(tables);
+        // Com uma única tabela vinculada, já deixa selecionada.
+        if (tables.length === 1) setStimTableId(tables[0].id);
+      })
+      .catch(() => setStimTables([]));
   }, [stimTapperId, selectedFarmId, me]);
 
   async function scheduleStimulation() {
@@ -528,6 +548,10 @@ function ConsultorFormPage() {
     if (!selectedFarmId || !companyId) { toast.error("Selecione uma fazenda"); return; }
     if (!stimDate || !stimTime) { toast.error("Escolha a data e o horário"); return; }
     if (!stimTapperId) { toast.error("Selecione o sangrador"); return; }
+    if (!stimTableId) {
+      toast.error(stimTables.length ? "Selecione a tabela" : "Vincule uma tabela ao sangrador antes de agendar");
+      return;
+    }
     if (stimPercent && (Number(stimPercent.replace(",", ".")) < 0 || Number(stimPercent.replace(",", ".")) > 100)) {
       toast.error("% do sangrador deve ser entre 0 e 100"); return;
     }
@@ -771,20 +795,36 @@ function ConsultorFormPage() {
 
   const renderPainel = () => {
     if (selectedFarmId === "__alertas__") {
+      const filterFarmName = alertsFarmFilter ? me.assignments.find((a) => a.farm.id === alertsFarmFilter)?.farm.name : null;
+      const visibleAlerts = alertsFarmFilter ? allAlerts.filter((a) => a.farmId === alertsFarmFilter) : allAlerts;
       return (
         <div className="space-y-6 pb-24">
           <div className="flex items-center justify-between rounded-2xl border border-border/60 bg-card px-4 py-3">
             <div className="flex min-w-0 items-center gap-2">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
-                <AlertTriangle className="h-4 w-4" />
+                <Bell className="h-4 w-4" />
               </div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold">Alertas</p>
-                <p className="text-[10px] text-muted-foreground">Todas as fazendas</p>
+                <p className="text-[10px] text-muted-foreground">{filterFarmName ?? "Todas as fazendas"}</p>
               </div>
             </div>
-            <Button size="sm" variant="outline" onClick={() => setSelectedFarmId(null)}>Voltar</Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => { setSelectedFarmId(alertsFarmFilter); setAlertsFarmFilter(null); }}
+            >
+              Voltar
+            </Button>
           </div>
+          {alertsFarmFilter && (
+            <div className="flex flex-wrap gap-2">
+              <span className="rounded-full border border-primary bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{filterFarmName ?? "Fazenda"}</span>
+              <button onClick={() => setAlertsFarmFilter(null)} className="rounded-full border border-border/60 px-3 py-1 text-xs font-medium text-muted-foreground">
+                Ver todas as fazendas
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {(["hoje", "7dias", "30dias"] as const).map((p) => (
               <button key={p} onClick={() => setAlertsPeriod(p)} className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${alertsPeriod === p ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground"}`}>
@@ -803,11 +843,11 @@ function ConsultorFormPage() {
           )}
           {allAlertsLoading ? (
             <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
-          ) : allAlerts.length === 0 ? (
+          ) : visibleAlerts.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">Sem alertas no momento.</p>
           ) : (
             <ul className="space-y-2">
-              {allAlerts.map((a) => (
+              {visibleAlerts.map((a) => (
                 <li
                   key={a.id}
                   className={`rounded-2xl border p-3 text-sm ${
@@ -825,7 +865,13 @@ function ConsultorFormPage() {
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">{a.farmName}</p>
-                  {a.message && <p className="mt-1 text-xs text-muted-foreground">{a.message}</p>}
+                  {a.message && <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{a.message}</p>}
+                  {(a.kindLabel || a.reporter) && (
+                    <p className="mt-1 text-[10px] uppercase text-muted-foreground">
+                      {a.kindLabel}
+                      {a.reporter ? `${a.kindLabel ? " · " : ""}reportado por ${a.reporter}` : ""}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -935,6 +981,63 @@ function ConsultorFormPage() {
           )}
         </header>
 
+        {/* Alertas como notificação: só o aviso; a lista completa abre ao tocar. */}
+        {(() => {
+          const count = allAlerts.filter((a) => a.farmId === selectedFarm.id).length;
+          return (
+            <button
+              type="button"
+              onClick={() => { setAlertsFarmFilter(selectedFarm.id); setSelectedFarmId("__alertas__"); }}
+              className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition active:scale-[0.98] ${
+                count > 0 ? "border-warning/40 bg-warning/10" : "border-border/60 bg-card"
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <span className={`relative flex h-9 w-9 items-center justify-center rounded-xl ${count > 0 ? "bg-warning/20 text-warning" : "bg-secondary text-muted-foreground"}`}>
+                  <Bell className="h-4 w-4" />
+                  {count > 0 && (
+                    <span className="absolute -right-1 -top-1 min-w-[16px] rounded-full bg-destructive px-1 text-center text-[9px] font-semibold leading-[16px] text-destructive-foreground">
+                      {count > 99 ? "99+" : count}
+                    </span>
+                  )}
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold">
+                    {allAlertsLoading ? "Carregando alertas..." : count > 0 ? `${count} alerta(s) nesta fazenda` : "Sem alertas nesta fazenda"}
+                  </span>
+                  <span className="block text-[10px] text-muted-foreground">Toque para ver todos os alertas</span>
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+            </button>
+          );
+        })()}
+
+        {/* Resumo do dia — o mesmo do app do monitor, só desta fazenda. */}
+        {(() => {
+          const assignment = me.assignments.find((a) => a.farm.id === selectedFarm.id);
+          if (!assignment) return null;
+          return (
+            <SangriaSummarySection farms={[assignment]} title="Resumo do dia">
+              {(ctx) => (
+                <div className="mt-3 space-y-2">
+                  <div className="rounded-2xl border border-border/60 bg-card px-4 py-3">
+                    <div className="text-[10px] font-bold uppercase text-muted-foreground">Quantidade de sangradores</div>
+                    <div className="text-2xl font-bold">{ctx.tapperCount}</div>
+                  </div>
+                  <FarmProductivityCard
+                    companyId={assignment.farm.companyId}
+                    farmId={assignment.farm.id}
+                    from={ctx.from}
+                    to={ctx.to}
+                    periodLabel={ctx.periodLabel}
+                  />
+                </div>
+              )}
+            </SangriaSummarySection>
+          );
+        })()}
+
         {farmDetailLoading ? (
           <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
         ) : (
@@ -995,65 +1098,6 @@ function ConsultorFormPage() {
                       </li>
                     );
                   })}
-                </ul>
-              )}
-            </section>
-
-            <section className="space-y-3 rounded-2xl border border-border/60 bg-card p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-semibold text-primary">
-                  <AlertTriangle className="h-4 w-4" />
-                  <h2 className="text-sm">Alertas da fazenda</h2>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {(["hoje", "7dias", "30dias"] as const).map((p) => (
-                  <button key={p} onClick={() => setFarmAlertsPeriod(p)} className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${farmAlertsPeriod === p ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground"}`}>
-                    {p === "hoje" ? "Hoje" : p === "7dias" ? "7 dias" : "30 dias"}
-                  </button>
-                ))}
-                <button onClick={() => setFarmAlertsPeriod("custom")} className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${farmAlertsPeriod === "custom" ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground"}`}>
-                  Personalizado
-                </button>
-              </div>
-              {farmAlertsPeriod === "custom" && (
-                <div className="grid grid-cols-2 gap-2">
-                  <Input type="date" value={farmAlertsCustomRange?.from ?? ""} onChange={(e) => setFarmAlertsCustomRange((r) => ({ from: e.target.value || r?.from || getLocalIsoDate(), to: r?.to || getLocalIsoDate() }))} />
-                  <Input type="date" value={farmAlertsCustomRange?.to ?? ""} onChange={(e) => setFarmAlertsCustomRange((r) => ({ from: r?.from || getLocalIsoDate(), to: e.target.value || getLocalIsoDate() }))} />
-                </div>
-              )}
-              {farmAlerts.length === 0 && farmOpenOccurrences.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Sem alertas neste período.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {farmAlerts.map((a) => (
-                    <li
-                      key={a.id}
-                      className={`rounded-xl border p-2 text-xs ${
-                        a.level === "warning" ? "border-warning/40 bg-warning/10" : "border-border/60 bg-background/40"
-                      }`}
-                    >
-                      <p className="font-semibold">{a.title}</p>
-                      {a.message && <p className="text-muted-foreground">{a.message}</p>}
-                    </li>
-                  ))}
-                  {farmOpenOccurrences.map((o) => (
-                    <li
-                      key={o.id}
-                      className={`rounded-xl border p-2 text-xs ${
-                        o.severity === "critica" || o.severity === "alta"
-                          ? "border-destructive/40 bg-destructive/10"
-                          : "border-warning/40 bg-warning/10"
-                      }`}
-                    >
-                      <p className="font-semibold">{o.title}</p>
-                      {o.description && <p className="whitespace-pre-line text-muted-foreground">{o.description}</p>}
-                      <p className="mt-1 text-[10px] uppercase text-muted-foreground">
-                        {OCC_TYPES.find((t) => t.value === o.type)?.label ?? o.type}
-                        {o.responsible ? ` · reportado por ${o.responsible}` : ""}
-                      </p>
-                    </li>
-                  ))}
                 </ul>
               )}
             </section>
@@ -1333,16 +1377,23 @@ function ConsultorFormPage() {
               {stimTappers.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
             </select>
 
-            {stimTapperId && (
-              <select
-                value={stimTableId}
-                onChange={(e) => setStimTableId(e.target.value)}
-                className="w-full rounded-xl border border-border/60 bg-background px-2 py-2 text-xs"
-              >
-                <option value="">{stimTables.length ? "Tabela (opcional)" : "Sangrador sem tabela vinculada"}</option>
-                {stimTables.map((t) => <option key={t.id} value={t.id}>{t.name}{t.notation ? ` — ${t.notation}` : ""}</option>)}
-              </select>
-            )}
+            <select
+              value={stimTableId}
+              onChange={(e) => setStimTableId(e.target.value)}
+              disabled={!stimTapperId || stimTables.length === 0}
+              className={`w-full rounded-xl border bg-background px-2 py-2 text-xs disabled:opacity-60 ${
+                stimTapperId && !stimTableId ? "border-warning/60" : "border-border/60"
+              }`}
+            >
+              <option value="">
+                {!stimTapperId
+                  ? "Selecione o sangrador para escolher a tabela"
+                  : stimTables.length
+                    ? "Selecione a tabela *"
+                    : "Sangrador sem tabela vinculada"}
+              </option>
+              {stimTables.map((t) => <option key={t.id} value={t.id}>{t.name}{t.notation ? ` — ${t.notation}` : ""}</option>)}
+            </select>
 
             <div className="grid grid-cols-2 gap-2">
               <select

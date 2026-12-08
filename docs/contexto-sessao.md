@@ -3,10 +3,10 @@
 > Fonte única para retomar o trabalho entre sessões. Atualizado automaticamente pelo assistente.
 
 ## Status atual
-- **Objetivo:** Ajustes no app do monitor/campo, pré-cadastro de sangrador e app do consultor.
-- **Última ação:** Consultor: alertas (tela global "Alertas" e seção "Alertas da fazenda" no painel) agora têm filtro de período: Hoje, 7 dias, 30 dias e Personalizado (de/até). Ajustes anteriores: item "Alertas" na seleção de fazenda (`0d8761f`); monitor padrão Hoje, card Dias de chuva, ícones chuva/ocorrência no histórico, "Parceiro"/"% da parceria" (`d6cdb37`).
-- **Estado:** Commit `06eb1ac` publicado em `origin/main`. `git diff --check` passou. Type-check segue bloqueado pela declaração truncada de `date-fns/isMatch.d.ts`. Ambiente confirmado: PostgreSQL local no EasyPanel, sem Supabase.
-- **Branch:** main
+- **Objetivo:** Ajustes do documento "ajustes sistema" (2026-12-08): replicar no consultor o resumo do monitor, indicadores de sangradores e kg/árvore, alertas como notificação e tabela obrigatória na estimulação.
+- **Última ação:** Resumo de sangrias do monitor extraído para `SangriaSummarySection` e reutilizado no painel da fazenda do consultor ("Resumo do dia", padrão Hoje, com Dias de chuva). Abaixo dele: quantidade de sangradores e card de produtividade kg/árvore (previsto × realizado) no mesmo período. "Alertas da fazenda" virou aviso de notificação; sino do topo mostra contagem e abre a lista de alertas. Agendar estimulação exige tabela.
+- **Estado:** Alterações na branch `claude/sistema-ajustes-2b57b6`, não commitadas. Type-check (com stub temporário para `date-fns`) sem erros nos arquivos alterados; build local bloqueado pelo `lucide-react` corrompido em node_modules (já conhecido).
+- **Branch:** claude/sistema-ajustes-2b57b6
 
 ## Lógica / Domínio
 ### Talhões
@@ -68,6 +68,11 @@
 | `vite.config.ts` | Emite manifesto de assets do cliente para pré-cache offline | alterado |
 | `src/routes/__root.tsx` | Exibe detalhe técnico no boundary para diagnosticar erro de render/rota | alterado |
 | `docs/plano-offline.md` | Diagnóstico, escopo offline e pendências | alterado |
+| `src/components/vertex/field/sangria-summary.tsx` | `SangriaSummarySection`: resumo de sangrias (cards + diálogos) compartilhado por monitor e consultor; prop `farms` e render-prop com período/`tapperCount` | novo |
+| `src/components/vertex/field/farm-productivity-card.tsx` | kg/árvore da fazenda: árvores = soma `plannedTreeCount` de `/plots/tapping-summary`; realizado = `netWeightKg` das entregas; previsto = "Prevista: N kg" na observação da entrega | novo |
+| `src/lib/field-notifications.ts` | Store da contagem de alertas e pedido de abrir a lista (sino do topo ↔ painel do consultor) | novo |
+| `src/routes/campo/route.tsx` | Sino do topo com contador; no consultor abre a tela Alertas | alterado |
+| `src/routes/campo/consultor/index.tsx` | Resumo do dia, sangradores, kg/árvore, alertas como notificação (filtro por fazenda), tabela obrigatória na estimulação | alterado |
 
 ## Decisões tomadas
 - Falha de login online sem mensagem/log não permite concluir se é URL, rede, credencial ou backend; não alterar configuração de API por suposição.
@@ -96,6 +101,8 @@
 - Para abrir sem rede, o aparelho precisa ter instalado o Service Worker e os chunks enquanto ainda estava online. O login offline retoma sessão anterior; não é possível validar credenciais novas sem o servidor. O app de campo depende de dados previamente baixados, e os módulos administrativos ainda exigem conexão.
 - Uma página “Vertex temporariamente indisponível” não corresponde ao HTML do fallback local do worker; a versão v12 passou a tentar servir o shell cacheado também quando o servidor responde HTTP 5xx. A entrada esperada do app é `/campo`; a própria rota envia para `/auth` quando não há sessão.
 - Se a raiz do host responder 404 enquanto `/campo` funciona, o worker usa o shell de `/campo` para a navegação raiz. Navegação agora é cache-first: deve servir primeiro o HTML já instalado, sem esperar por fetch online.
+- Kg/árvore do consultor: produção prevista não tem campo próprio; o app grava "Prevista: N kg" em `deliveries.notes`, e o card lê dali. Se surgir campo estruturado, trocar a leitura.
+- Concentrações (`STIM_CONCENTRATIONS`, 1/1…9/1) e produtos de estimulação (`STIM_PRODUCTS`) são listas fixas no código, sem cadastro; pendente decidir se viram cadastro por empresa.
 
 ## Pendências / Próximos passos
 - [x] Validar build após instalar as dependências locais ausentes (Node 22).
@@ -110,6 +117,8 @@
 - [ ] Validar abertura offline em iOS e Android após instalar o Service Worker v11 e preparar dados.
 - [ ] Revalidar builds do frontend e backend após restaurar dependências locais (`lucide-react`/`date-fns` incompletos no frontend; Nest CLI ausente no backend).
 - [ ] Validar em aparelho a correção de marcações, especialmente usuário/horário da auditoria, registro de domingo lançado na segunda-feira e valores de chuva no histórico.
+- [ ] Validar no aparelho do consultor: Resumo do dia, kg/árvore, sino com contador e estimulação com tabela obrigatória.
+- [ ] Decidir se concentração/produto de estimulação viram cadastro (hoje fixos no código).
 
 ## Migrations / Banco
 - **Migrations relevantes:** 
@@ -153,6 +162,7 @@
 | 2026-11-24 | App de campo passou a informar presença do aparelho (`POST /field/presence`) e admin mostra online/última atividade; implementação usa `sync_session` com `note='presença'`, sem migration nova. |
 | 2026-11-25 | Tela de sincronização do app ganhou retry individual e limpeza de todos os itens com falha; funções `retryOutboxItem`/`clearFailedOutboxItems` adicionadas à fila. |
 | 2026-12-03 | Monitor/campo: filtro de período padrão "Hoje"; card "Dias de chuva" soma dias com ocorrência clima/chuva no período. Histórico campo/autenticado: ícones separados para chuva e ocorrência. Pré-cadastro sangrador: "Meeiro"→"Parceiro" e "% da tarefa"→"% da parceria". |
+| 2026-12-08 | Ajustes do documento "ajustes sistema": consultor ganhou Resumo do dia igual ao monitor (componente compartilhado), quantidade de sangradores, produtividade kg/árvore (previsto/realizado), alertas como notificação no sino e tabela obrigatória ao agendar estimulação. |
 
 ## Notas rápidas
 - Solicitação original do usuário preservada na mensagem da sessão; resumo estruturado acima. 

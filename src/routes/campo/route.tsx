@@ -14,6 +14,7 @@ import { CheckinSheet } from "@/components/vertex/field/checkin-sheet";
 import { Button } from "@/components/ui/button";
 import vertexLogo from "@/assets/vertex-logo.png";
 import { applyFontSize, readFontSize } from "@/lib/field-preferences";
+import { requestOpenFieldAlerts, useFieldAlertCount } from "@/lib/field-notifications";
 
 export const Route = createFileRoute("/campo")({
   ssr: false,
@@ -134,6 +135,7 @@ function FieldShell() {
   const [online, setOnline] = useState(true);
   const [pending, setPending] = useState(0);
   const [flushing, setFlushing] = useState(false);
+  const alertCount = useFieldAlertCount();
   const install = useInstallPrompt();
   const gps = useGps();
   const [checkin, setCheckin] = useState<{ farmId?: string; at: number } | null>(null);
@@ -236,8 +238,27 @@ function FieldShell() {
                   </span>
                 )}
               </button>
-              <Button variant="ghost" size="icon" className="h-9 w-9 text-foreground" title="Notificações">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="relative h-9 w-9 text-foreground"
+                title={alertCount > 0 ? `${alertCount} alerta(s)` : "Notificações"}
+                onClick={() => {
+                  // Os alertas ficam no painel do consultor: fora dele, navega
+                  // até lá e a tela abre a lista de alertas ao montar.
+                  if (isConsultantRoute) requestOpenFieldAlerts();
+                  else if (role === "consultor" || me.roles?.includes("consultor")) {
+                    sessionStorage.setItem("vertex.field.selectedFarm.v1", "__alertas__");
+                    navigate({ to: "/campo/consultor" });
+                  }
+                }}
+              >
                 <Bell className="h-4 w-4" />
+                {alertCount > 0 && (
+                  <span className="absolute right-0.5 top-0.5 min-w-[15px] rounded-full bg-destructive px-1 text-[9px] font-semibold leading-[15px] text-destructive-foreground">
+                    {alertCount > 99 ? "99+" : alertCount}
+                  </span>
+                )}
               </Button>
               {install && (
                 <Button variant="ghost" size="icon" className="h-9 w-9 text-foreground" onClick={install.show} title="Instalar">
