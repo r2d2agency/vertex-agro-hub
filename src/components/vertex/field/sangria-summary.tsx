@@ -58,6 +58,38 @@ export const PERIOD_OPTIONS = [
   { value: "mes", label: "Últimos 30 dias", days: 30 },
 ] as const;
 
+// Períodos do resumo de sangrias. "Ontem" termina no dia anterior e
+// "Personalizado" usa as datas escolhidas. Padrão: Hoje.
+const SUMMARY_PERIODS = [
+  { value: "hoje", label: "Hoje" },
+  { value: "ontem", label: "Ontem" },
+  { value: "semana", label: "7 dias" },
+  { value: "quinzena", label: "15 dias" },
+  { value: "mes", label: "30 dias" },
+  { value: "custom", label: "Personalizado" },
+] as const;
+type SummaryPeriod = (typeof SUMMARY_PERIODS)[number]["value"];
+
+function shiftIsoDate(iso: string, days: number) {
+  return getLocalIsoDate(new Date(new Date(`${iso}T00:00:00`).getTime() + days * 86400000));
+}
+
+function summaryRange(period: SummaryPeriod, customFrom: string, customTo: string) {
+  const today = getLocalIsoDate();
+  switch (period) {
+    case "ontem": { const d = shiftIsoDate(today, -1); return { from: d, to: d, label: "Ontem" }; }
+    case "semana": return { from: shiftIsoDate(today, -6), to: today, label: "Últimos 7 dias" };
+    case "quinzena": return { from: shiftIsoDate(today, -14), to: today, label: "Últimos 15 dias" };
+    case "mes": return { from: shiftIsoDate(today, -29), to: today, label: "Últimos 30 dias" };
+    case "custom": {
+      const from = customFrom && customTo && customFrom > customTo ? customTo : customFrom || today;
+      const to = customFrom && customTo && customFrom > customTo ? customFrom : customTo || today;
+      return { from, to, label: `${formatDayDate(from)} a ${formatDayDate(to)}` };
+    }
+    default: return { from: today, to: today, label: "Hoje" };
+  }
+}
+
 // Data segura: se o valor for inválido, retorna "" em vez de "Invalid Date".
 function safeDate(value: string | null | undefined): Date | null {
   if (!value) return null;
@@ -101,14 +133,16 @@ export function SangriaSummarySection({
   const [earlyCode, setEarlyCode] = useState("/");
   const monthOffset = 0;
   // Padrão: mostrar o dia atual.
-  const [period, setPeriod] = useState<(typeof PERIOD_OPTIONS)[number]["value"]>("hoje");
+  const [period, setPeriod] = useState<SummaryPeriod>("hoje");
+  const [customFrom, setCustomFrom] = useState(() => shiftIsoDate(getLocalIsoDate(), -6));
+  const [customTo, setCustomTo] = useState(() => getLocalIsoDate());
   const [sangriaDetail, setSangriaDetail] = useState<SangriaCategory | null>(null);
   const [selectedTapper, setSelectedTapper] = useState<SangriaDay | null>(null);
   const farmsKey = farms.map((a) => a.farm.id).join(",");
 
-  const option = PERIOD_OPTIONS.find((item) => item.value === period)!;
-  const periodTo = getLocalIsoDate();
-  const periodFrom = getLocalIsoDate(new Date(Date.now() - (option.days - 1) * 86400000));
+  const range = summaryRange(period, customFrom, customTo);
+  const periodTo = range.to;
+  const periodFrom = range.from;
 
   // Resumo de sangrias do período selecionado (hoje, 7 dias, 15 dias, 30 dias).
   // "Previstas" = sangradores ativos × dias do período (cada sangrador faz 1 sangria/dia).
@@ -121,9 +155,7 @@ export function SangriaSummarySection({
   useEffect(() => {
     if (farms.length === 0) { setTapperCount(0); return; }
 
-    const option = PERIOD_OPTIONS.find((item) => item.value === period)!;
-    const to = getLocalIsoDate();
-    const from = getLocalIsoDate(new Date(Date.now() - (option.days - 1) * 86400000));
+    const { from, to } = summaryRange(period, customFrom, customTo);
     const today = getLocalIsoDate();
 
     let cancelled = false;
@@ -349,15 +381,15 @@ export function SangriaSummarySection({
       }
     })();
     return () => { cancelled = true; };
-  }, [farmsKey, period]);
+  }, [farmsKey, period, period === "custom" ? `${customFrom}|${customTo}` : ""]);
 
   return (
     <section>
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-foreground">{title}</h2>
       </div>
-      <div className="mb-3 grid grid-cols-4 gap-1">
-        {PERIOD_OPTIONS.map((item) => (
+      <div className="mb-3 grid grid-cols-3 gap-1">
+        {SUMMARY_PERIODS.map((item) => (
           <button
             key={item.value}
             type="button"
@@ -372,6 +404,18 @@ export function SangriaSummarySection({
           </button>
         ))}
       </div>
+      {period === "custom" && (
+        <div className="mb-3 grid grid-cols-2 gap-2">
+          <label className="grid gap-1 text-[11px] text-muted-foreground">
+            De
+            <Input type="date" className="h-9 rounded-lg text-xs" value={customFrom} max={getLocalIsoDate()} onChange={(e) => e.target.value && setCustomFrom(e.target.value)} />
+          </label>
+          <label className="grid gap-1 text-[11px] text-muted-foreground">
+            Até
+            <Input type="date" className="h-9 rounded-lg text-xs" value={customTo} max={getLocalIsoDate()} onChange={(e) => e.target.value && setCustomTo(e.target.value)} />
+          </label>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <SummaryCell value={sangriaSummary.possible.length} label="Previstas" tone="muted" onClick={() => setSangriaDetail("possible")} />
         <SummaryCell value={sangriaSummary.done.length} label="Realizadas" tone="primary" onClick={() => setSangriaDetail("done")} />
@@ -387,7 +431,7 @@ export function SangriaSummarySection({
           {sangriaSummary.done.length} sangria(s) realizada(s) no período.
         </p>
       )}
-      {children?.({ from: periodFrom, to: periodTo, periodLabel: option.label, tapperCount })}
+      {children?.({ from: periodFrom, to: periodTo, periodLabel: range.label, tapperCount })}
       <DailySangriaDialog
         category={sangriaDetail}
         summary={sangriaSummary}

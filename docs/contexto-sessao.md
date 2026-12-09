@@ -170,6 +170,7 @@
 | 2026-12-03 | Monitor/campo: filtro de período padrão "Hoje"; card "Dias de chuva" soma dias com ocorrência clima/chuva no período. Histórico campo/autenticado: ícones separados para chuva e ocorrência. Pré-cadastro sangrador: "Meeiro"→"Parceiro" e "% da tarefa"→"% da parceria". |
 | 2026-12-08 | Ajustes do documento "ajustes sistema": consultor ganhou Resumo do dia igual ao monitor (componente compartilhado), quantidade de sangradores, produtividade kg/árvore (previsto/realizado), alertas como notificação no sino e tabela obrigatória ao agendar estimulação. |
 | 2026-12-08 | Cadastro editável da tabela de concentração de estimulação (concentração %, dosagem mL, relação) por empresa, com a tabela recebida como padrão; usado no painel, Agenda, consultor e app de campo. | Produtos de estimulação também viraram cadastro com ativar/desativar.
+| 2026-12-09 | Resumo de sangrias (monitor e consultor): períodos Hoje (padrão), Ontem, 7, 15, 30 dias e Personalizado (datas De/Até). |
 
 ## Notas rápidas
 - Solicitação original do usuário preservada na mensagem da sessão; resumo estruturado acima. 
