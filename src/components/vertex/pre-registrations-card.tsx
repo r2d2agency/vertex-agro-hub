@@ -1,14 +1,18 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ArchiveX, Clock3 } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   listTapperPreRegistrations,
   reviewTapperPreRegistration,
   type PreRegistrationRole,
   type TapperPreRegistration,
+  maskCpf,
+  onlyDigits,
 } from "@/lib/tappers.functions";
 import { invitePerson } from "@/lib/people.functions";
 
@@ -24,6 +28,20 @@ export function PreRegistrationsCard({
   onApproved?: (personId: string) => void;
 }) {
   const qc = useQueryClient();
+  // Dados que o RH completa antes de criar o cadastro (pré-cadastro só com apelido).
+  const [drafts, setDrafts] = useState<Record<string, { fullName: string; cpf: string }>>({});
+  const isIncomplete = (item: TapperPreRegistration) =>
+    !item.cpf || (!!item.nickname && item.fullName.trim() === item.nickname.trim());
+  const draftFor = (item: TapperPreRegistration) => drafts[item.id] ?? {
+    fullName: item.nickname && item.fullName.trim() === item.nickname.trim() ? "" : item.fullName,
+    cpf: item.cpf ?? "",
+  };
+  const setDraft = (item: TapperPreRegistration, patch: Partial<{ fullName: string; cpf: string }>) =>
+    setDrafts((d) => ({ ...d, [item.id]: { ...draftFor(item), ...patch } }));
+  const waLink = (phone: string) => {
+    const digits = onlyDigits(phone);
+    return `https://wa.me/${digits.length <= 11 ? `55${digits}` : digits}`;
+  };
   const queryKey = ["pre-registrations", companyId, role];
 
   const { data: items = [] } = useQuery({
@@ -34,16 +52,21 @@ export function PreRegistrationsCard({
 
   const approve = useMutation({
     mutationFn: async (item: TapperPreRegistration) => {
+      const draft = draftFor(item);
+      const fullName = draft.fullName.trim();
+      const cpf = onlyDigits(draft.cpf);
+      if (fullName.length < 2) throw new Error("Complete o nome completo antes de criar no RH");
+      if (cpf.length !== 11) throw new Error("Complete o CPF (11 dígitos) antes de criar no RH");
       const person = await invitePerson({
         companyId,
-        fullName: item.fullName,
-        cpf: item.cpf,
+        fullName,
+        cpf,
         rg: item.rg ?? undefined,
         birthDate: item.birthDate ?? undefined,
         phone: item.phone ?? undefined,
         addressCity: item.addressCity ?? undefined,
         addressState: item.addressState ?? undefined,
-        notes: item.notes ?? undefined,
+        notes: [item.nickname ? `Apelido: ${item.nickname}` : null, item.notes].filter(Boolean).join("\n") || undefined,
         role,
         grantAccess: false,
       });
@@ -104,12 +127,22 @@ export function PreRegistrationsCard({
               <div key={item.id} className="rounded-xl border border-border/60 bg-background p-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="font-semibold">{item.fullName}</p>
+                    <p className="flex flex-wrap items-center gap-2 font-semibold">
+                      {item.fullName}
+                      {item.nickname && item.nickname.trim() !== item.fullName.trim() && (
+                        <span className="text-xs font-normal text-muted-foreground">({item.nickname})</span>
+                      )}
+                      {isIncomplete(item) && <Badge variant="outline" className="border-warning/50 text-warning">Incompleto</Badge>}
+                    </p>
                     <p className="text-xs text-muted-foreground">
-                      CPF {item.cpf} {item.farmName ? `· Fazenda ${item.farmName}` : ""} {item.requestedByName ? `· Enviado por ${item.requestedByName}` : ""}
+                      {item.cpf ? `CPF ${maskCpf(item.cpf)}` : "Sem CPF"} {item.farmName ? `· Fazenda ${item.farmName}` : ""} {item.requestedByName ? `· Enviado por ${item.requestedByName}` : ""}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {item.phone || "Sem telefone"} {item.contractType ? `· ${item.contractType}` : ""} {item.addressCity ? `· ${item.addressCity}/${item.addressState ?? "—"}` : ""}
+                      {item.phone ? (
+                        <a href={waLink(item.phone)} target="_blank" rel="noreferrer" className="font-medium text-primary underline">
+                          WhatsApp {item.phone}
+                        </a>
+                      ) : "Sem telefone"} {item.contractType ? `· ${item.contractType}` : ""} {item.addressCity ? `· ${item.addressCity}/${item.addressState ?? "—"}` : ""}
                     </p>
                     {(item.treesAssigned != null || item.taskPercent != null) && (
                       <p className="mt-1 text-xs text-muted-foreground">
@@ -123,6 +156,24 @@ export function PreRegistrationsCard({
                       </p>
                     )}
                     {item.notes && <p className="mt-2 text-xs text-muted-foreground">{item.notes}</p>}
+                    {isIncomplete(item) && (
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <Input
+                          placeholder="Nome completo"
+                          value={draftFor(item).fullName}
+                          onChange={(e) => setDraft(item, { fullName: e.target.value })}
+                        />
+                        <Input
+                          placeholder="CPF"
+                          inputMode="numeric"
+                          value={maskCpf(draftFor(item).cpf)}
+                          onChange={(e) => setDraft(item, { cpf: onlyDigits(e.target.value) })}
+                        />
+                        <p className="text-[11px] text-muted-foreground sm:col-span-2">
+                          Chame pelo WhatsApp, complete nome e CPF e depois clique em "Criar no RH".
+                        </p>
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button

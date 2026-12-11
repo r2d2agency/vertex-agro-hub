@@ -152,7 +152,9 @@ export type TapperPreRegistration = {
   reviewedById: string | null;
   personId: string | null;
   fullName: string;
-  cpf: string;
+  /** Apelido; sem nome completo, fullName traz o mesmo valor. */
+  nickname: string | null;
+  cpf: string | null;
   rg: string | null;
   birthDate: string | null;
   phone: string | null;
@@ -203,8 +205,9 @@ export function createTapperPreRegistration(input: {
   companyId: string;
   farmId: string;
   role?: PreRegistrationRole;
-  fullName: string;
-  cpf: string;
+  fullName?: string | null;
+  nickname?: string | null;
+  cpf?: string | null;
   rg?: string | null;
   birthDate?: string | null;
   phone?: string | null;
@@ -215,8 +218,8 @@ export function createTapperPreRegistration(input: {
   treesAssigned?: number | null;
   taskPercent?: number | null;
   tappingTableId?: string | null;
-  rgPhotoUrl: string;
-  cpfPhotoUrl: string;
+  rgPhotoUrl?: string | null;
+  cpfPhotoUrl?: string | null;
   notes?: string | null;
 }) {
   return apiRequest<TapperPreRegistration>(`/tappers/pre-registrations`, {

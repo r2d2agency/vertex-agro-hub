@@ -1,5 +1,5 @@
 import {
-  IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, Min, MinLength,
+  IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
 
 export class CreateTapperDto {
@@ -65,8 +65,11 @@ export class CreateTapperPreRegistrationDto {
   @IsUUID() companyId!: string;
   @IsUUID() farmId!: string;
   @IsOptional() @IsIn(PRE_REGISTRATION_ROLES) role?: string;
-  @IsString() @MinLength(2) fullName!: string;
-  @IsString() @MinLength(11) cpf!: string;
+  // Nome completo ou apelido (um dos dois). Sem nome completo, o WhatsApp é
+  // obrigatório e CPF/fotos do documento ficam opcionais (o RH completa).
+  @IsOptional() @IsString() fullName?: string;
+  @IsOptional() @IsString() @MaxLength(80) nickname?: string;
+  @IsOptional() @IsString() cpf?: string;
   @IsOptional() @IsString() rg?: string;
   @IsOptional() @IsDateString() birthDate?: string;
   @IsOptional() @IsString() phone?: string;
@@ -77,8 +80,8 @@ export class CreateTapperPreRegistrationDto {
   @IsOptional() @IsInt() @Min(0) treesAssigned?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) taskPercent?: number;
   @IsOptional() @IsUUID() tappingTableId?: string;
-  @IsString() @MinLength(1) rgPhotoUrl!: string;
-  @IsString() @MinLength(1) cpfPhotoUrl!: string;
+  @IsOptional() @IsString() rgPhotoUrl?: string;
+  @IsOptional() @IsString() cpfPhotoUrl?: string;
   @IsOptional() @IsString() notes?: string;
 }
 

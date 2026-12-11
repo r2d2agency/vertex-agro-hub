@@ -387,8 +387,9 @@ export class TappersService {
       companyId: string;
       farmId: string;
       role?: string;
-      fullName: string;
-      cpf: string;
+      fullName?: string;
+      nickname?: string;
+      cpf?: string;
       rg?: string;
       birthDate?: string;
       phone?: string;
@@ -399,8 +400,8 @@ export class TappersService {
       treesAssigned?: number;
       taskPercent?: number;
       tappingTableId?: string;
-      rgPhotoUrl: string;
-      cpfPhotoUrl: string;
+      rgPhotoUrl?: string;
+      cpfPhotoUrl?: string;
       notes?: string;
     },
   ) {
@@ -408,9 +409,25 @@ export class TappersService {
     const role = dto.role ?? 'sangrador';
     await this.ensureConsultorSubmission(userId, dto.companyId, dto.farmId, role);
 
-    const cpf = onlyDigits(dto.cpf);
-    if (cpf.length !== 11) {
+    // Com nome completo: CPF e fotos do documento obrigatórios (como antes).
+    // Só com apelido: WhatsApp obrigatório para o RH chamar e completar.
+    const fullName = dto.fullName?.trim() ?? '';
+    const nickname = dto.nickname?.trim() || null;
+    const phoneDigits = onlyDigits(dto.phone ?? '');
+    if (fullName.length < 2 && !nickname) {
+      throw new BadRequestException('Informe o nome completo ou o apelido');
+    }
+    const cpf = dto.cpf ? onlyDigits(dto.cpf) : '';
+    if (cpf && cpf.length !== 11) {
       throw new BadRequestException('Informe um CPF válido com 11 dígitos');
+    }
+    if (fullName.length >= 2) {
+      if (!cpf) throw new BadRequestException('Informe um CPF válido com 11 dígitos');
+      if (!dto.rgPhotoUrl || !dto.cpfPhotoUrl) {
+        throw new BadRequestException('Envie a foto da frente e do verso do documento');
+      }
+    } else if (phoneDigits.length < 10) {
+      throw new BadRequestException('Sem o nome completo, informe o WhatsApp com DDD');
     }
 
     const farm = await this.prisma.farm.findFirst({
@@ -419,12 +436,19 @@ export class TappersService {
     });
     if (!farm) throw new BadRequestException('Fazenda inválida');
 
-    const existingPending = await this.prisma.tapperPreRegistration.findFirst({
-      where: { companyId: dto.companyId, cpf, role, status: 'pending' },
-      select: { id: true },
-    });
+    const existingPending = cpf
+      ? await this.prisma.tapperPreRegistration.findFirst({
+        where: { companyId: dto.companyId, cpf, role, status: 'pending' },
+        select: { id: true },
+      })
+      : await this.prisma.tapperPreRegistration.findFirst({
+        where: { companyId: dto.companyId, role, status: 'pending', phone: dto.phone ?? undefined, cpf: null },
+        select: { id: true },
+      });
     if (existingPending) {
-      throw new BadRequestException(`Já existe um pré-cadastro de ${roleLabel(role)} pendente para este CPF`);
+      throw new BadRequestException(
+        `Já existe um pré-cadastro de ${roleLabel(role)} pendente para este ${cpf ? 'CPF' : 'WhatsApp'}`,
+      );
     }
 
     const requester = await this.prisma.user.findUnique({
@@ -441,8 +465,10 @@ export class TappersService {
         farmName: farm.name,
         requestedById: userId,
         requestedByName,
-        fullName: dto.fullName.trim(),
-        cpf,
+        // Sem nome completo, guarda o apelido como nome até o RH completar.
+        fullName: fullName.length >= 2 ? fullName : nickname!,
+        nickname,
+        cpf: cpf || null,
         rg: dto.rg ?? null,
         birthDate: d(dto.birthDate),
         phone: dto.phone ?? null,
@@ -453,8 +479,8 @@ export class TappersService {
         treesAssigned: dto.treesAssigned ?? null,
         taskPercent: dto.taskPercent ?? null,
         tappingTableId: dto.tappingTableId ?? null,
-        rgPhotoUrl: dto.rgPhotoUrl,
-        cpfPhotoUrl: dto.cpfPhotoUrl,
+        rgPhotoUrl: dto.rgPhotoUrl || null,
+        cpfPhotoUrl: dto.cpfPhotoUrl || null,
         notes: dto.notes ?? null,
       },
     });

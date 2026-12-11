@@ -172,6 +172,7 @@
 | 2026-12-08 | Cadastro editável da tabela de concentração de estimulação (concentração %, dosagem mL, relação) por empresa, com a tabela recebida como padrão; usado no painel, Agenda, consultor e app de campo. | Produtos de estimulação também viraram cadastro com ativar/desativar.
 | 2026-12-09 | Resumo de sangrias (monitor e consultor): períodos Hoje (padrão), Ontem, 7, 15, 30 dias e Personalizado (datas De/Até). |
 | 2026-12-11 | Consultor: atalho "Ocorrências" (ocorrências abertas) na home e no painel da fazenda, ao lado de Alertas; lista com filtro Todos/Ocorrências e botão Registrar. Histórico (monitor e consultor) ganhou filtro "Chuva" após Estimulação e Ocorrência; chuva = ocorrência clima com "chuva"/"mm", fora do filtro Ocorrência. |
+| 2026-12-11 | Pré-cadastro (sangrador/monitor/operador) aceita só apelido + WhatsApp: sem nome completo, CPF e fotos do documento ficam opcionais. Migration `20261211120000_pre_registration_nickname` (coluna `nickname`, `cpf` nullable; sem nome, `full_name` guarda o apelido). No RH o card mostra "Incompleto", link do WhatsApp e campos para completar nome e CPF antes de "Criar no RH" (criação da pessoa exige CPF ou e-mail). |
 
 ## Notas rápidas
 - Solicitação original do usuário preservada na mensagem da sessão; resumo estruturado acima. 

@@ -17,6 +17,7 @@ import {
 
 type Form = {
   fullName: string;
+  nickname: string;
   rg: string;
   phone: string;
   contractType: string;
@@ -27,7 +28,7 @@ type Form = {
 };
 
 const EMPTY_FORM: Form = {
-  fullName: "", rg: "", phone: "", contractType: "", dailyRate: "",
+  fullName: "", nickname: "", rg: "", phone: "", contractType: "", dailyRate: "",
   treesAssigned: "", taskPercent: "", tappingTableId: "",
 };
 
@@ -105,17 +106,27 @@ export function RolePreCadastroForm({
 
   async function save() {
     if (!farm) { toast.error("Selecione a fazenda"); return; }
-    if (onlyDigits(cpf).length !== 11) { toast.error("Digite os 11 dígitos do CPF"); return; }
-    if (!form.fullName || form.fullName.trim().length < 2) { toast.error("Informe o nome completo"); return; }
-    if (!docFrontUrl || !docBackUrl) { toast.error(`Envie a foto da frente e do verso do documento (RG ou CNH) do ${personLabel}`); return; }
+    const hasFullName = form.fullName.trim().length >= 2;
+    const cpfDigits = onlyDigits(cpf);
+    if (!hasFullName && !form.nickname.trim()) { toast.error("Informe o nome completo ou o apelido"); return; }
+    if (cpfDigits && cpfDigits.length !== 11) { toast.error("Digite os 11 dígitos do CPF"); return; }
+    if (hasFullName) {
+      // Com nome completo, o cadastro segue completo como antes.
+      if (cpfDigits.length !== 11) { toast.error("Digite os 11 dígitos do CPF"); return; }
+      if (!docFrontUrl || !docBackUrl) { toast.error(`Envie a foto da frente e do verso do documento (RG ou CNH) do ${personLabel}`); return; }
+    } else if (onlyDigits(form.phone).length < 10) {
+      // Só com apelido: o RH precisa do WhatsApp para chamar e completar.
+      toast.error("Sem o nome completo, informe o WhatsApp com DDD"); return;
+    }
     setSaving(true);
     try {
       await createTapperPreRegistration({
         companyId: farm.companyId,
         farmId: farm.id,
         role,
-        fullName: form.fullName.trim(),
-        cpf: onlyDigits(cpf),
+        fullName: hasFullName ? form.fullName.trim() : null,
+        nickname: form.nickname.trim() || null,
+        cpf: cpfDigits || null,
         rg: form.rg || null,
         phone: form.phone || null,
         contractType: form.contractType || null,
@@ -123,8 +134,8 @@ export function RolePreCadastroForm({
         treesAssigned: form.treesAssigned ? Number(form.treesAssigned) : null,
         taskPercent: form.taskPercent ? Number(form.taskPercent) : null,
         tappingTableId: form.tappingTableId || null,
-        rgPhotoUrl: docFrontUrl,
-        cpfPhotoUrl: docBackUrl,
+        rgPhotoUrl: docFrontUrl || null,
+        cpfPhotoUrl: docBackUrl || null,
       });
       toast.success("Pré-cadastro enviado ao RH para validação");
       nav({ to: "/campo" });
@@ -155,7 +166,7 @@ export function RolePreCadastroForm({
                 <div className="min-w-0">
                   <p className="truncate font-medium">{p.fullName}</p>
                   <p className="truncate text-muted-foreground">
-                    CPF {maskCpf(p.cpf)}{p.farmName ? ` · ${p.farmName}` : ""}
+                    {p.cpf ? `CPF ${maskCpf(p.cpf)}` : `WhatsApp ${p.phone ?? "—"}`}{p.farmName ? ` · ${p.farmName}` : ""}
                   </p>
                 </div>
                 <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold uppercase ${STATUS_CLASS[p.status] ?? "bg-muted text-muted-foreground"}`}>
@@ -180,7 +191,12 @@ export function RolePreCadastroForm({
             </Select>
           </F>
 
-          <F label={`CPF do ${personLabel} *`}>
+          <p className="rounded-xl border border-border/60 bg-secondary/40 p-2.5 text-[11px] text-muted-foreground">
+            Não tem o nome completo? Informe o <b>apelido</b> e o <b>WhatsApp</b> — CPF e fotos do documento ficam
+            opcionais e o RH chama o {personLabel} para completar o cadastro.
+          </p>
+
+          <F label={`CPF do ${personLabel}${form.fullName.trim().length >= 2 ? " *" : ""}`}>
             <Input
               className="h-12 rounded-xl text-lg tracking-wider"
               inputMode="numeric"
@@ -190,13 +206,18 @@ export function RolePreCadastroForm({
             />
           </F>
 
-          <F label="Nome completo *">
+          <F label="Nome completo">
             <Input className="h-11 rounded-xl" value={form.fullName} onChange={(e) => set("fullName", e.target.value)} />
           </F>
           <div className="grid grid-cols-2 gap-3">
-            <F label="RG"><Input className="h-11 rounded-xl" value={form.rg} onChange={(e) => set("rg", e.target.value)} /></F>
-            <F label="WhatsApp"><Input className="h-11 rounded-xl" inputMode="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} /></F>
+            <F label={form.fullName.trim().length >= 2 ? "Apelido" : "Apelido *"}>
+              <Input className="h-11 rounded-xl" value={form.nickname} onChange={(e) => set("nickname", e.target.value)} placeholder="Como é chamado" />
+            </F>
+            <F label={form.fullName.trim().length >= 2 ? "WhatsApp" : "WhatsApp *"}>
+              <Input className="h-11 rounded-xl" inputMode="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="(00) 00000-0000" />
+            </F>
           </div>
+          <F label="RG"><Input className="h-11 rounded-xl" value={form.rg} onChange={(e) => set("rg", e.target.value)} /></F>
 
           <div>
             <Label className="mb-2 block text-xs font-medium text-muted-foreground">Tipo de contratação</Label>
@@ -233,7 +254,7 @@ export function RolePreCadastroForm({
 
           <p className="pt-2 text-xs font-semibold uppercase text-muted-foreground">Documento (RG ou CNH) — obrigatório</p>
           <div className="grid grid-cols-2 gap-3">
-            <F label="Frente *">
+            <F label={form.fullName.trim().length >= 2 ? "Frente *" : "Frente"}>
               {docFrontUrl ? (
                 <img src={docFrontUrl} alt="Frente do documento" className="h-24 w-full rounded-xl border border-border/60 object-cover" />
               ) : (
@@ -243,7 +264,7 @@ export function RolePreCadastroForm({
                 </label>
               )}
             </F>
-            <F label="Verso *">
+            <F label={form.fullName.trim().length >= 2 ? "Verso *" : "Verso"}>
               {docBackUrl ? (
                 <img src={docBackUrl} alt="Verso do documento" className="h-24 w-full rounded-xl border border-border/60 object-cover" />
               ) : (

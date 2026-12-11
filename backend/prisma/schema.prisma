@@ -1860,7 +1860,8 @@ model TapperPreRegistration {
   reviewedById    String?   @map("reviewed_by") @db.Uuid
   personId        String?   @map("person_id") @db.Uuid
   fullName        String    @map("full_name")
-  cpf             String
+  nickname        String?
+  cpf             String?
   rg              String?
   birthDate       DateTime? @map("birth_date") @db.Date
   phone           String?
