@@ -27,6 +27,9 @@ import {
   History,
   Star,
   Map as MapIcon,
+  CloudRain,
+  FlaskConical,
+  Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -108,10 +111,13 @@ function ConsultorFormPage() {
   // sempre, alimenta o sino do topo e a tela "Alertas" (com filtro opcional
   // de uma fazenda, quando aberta a partir dela).
   const [allAlerts, setAllAlerts] = useState<FieldAlertItem[]>([]);
+  const occurrenceAlerts = useMemo(() => allAlerts.filter((a) => String(a.id).startsWith("occ-")), [allAlerts]);
   const [allAlertsLoading, setAllAlertsLoading] = useState(false);
   const [alertsPeriod, setAlertsPeriod] = useState<"hoje" | "7dias" | "30dias" | "custom">("7dias");
   const [alertsCustomRange, setAlertsCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [alertsFarmFilter, setAlertsFarmFilter] = useState<string | null>(null);
+  // "ocorrencias" mostra só as ocorrências abertas (atalho próprio na home).
+  const [alertsKind, setAlertsKind] = useState<"todos" | "ocorrencias">("todos");
   const [farmInsights, setFarmInsights] = useState<AiInsight[]>([]);
   const [farmTasks, setFarmTasks] = useState<ScheduledTask[]>([]);
   const [scheduleDate, setScheduleDate] = useState("");
@@ -147,6 +153,7 @@ function ConsultorFormPage() {
   const [historyFrom, setHistoryFrom] = useState(() => getLocalIsoDate(new Date(Date.now() - 30 * 86400000)));
   const [historyTo, setHistoryTo] = useState(() => getLocalIsoDate());
   const [historyEvents, setHistoryEvents] = useState<HistoryEvent[]>([]);
+  const [historyKind, setHistoryKind] = useState<"tudo" | "sangria" | "producao" | "estimulacao" | "ocorrencia" | "chuva">("tudo");
   const [historyVisits, setHistoryVisits] = useState<ConsultationForm[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
@@ -330,6 +337,7 @@ function ConsultorFormPage() {
     setMode("tabs");
     setTab("painel");
     setAlertsFarmFilter(null);
+    setAlertsKind("todos");
     setSelectedFarmId("__alertas__");
   }), []);
 
@@ -341,7 +349,7 @@ function ConsultorFormPage() {
     setHistoryLoading(true);
     Promise.all([
       listConsultations(companyId, { farmId: selectedFarmId, from: historyFrom, to: historyTo }).catch(() => [] as ConsultationForm[]),
-      listHistory(companyId, { farmId: selectedFarmId, from: historyFrom, to: historyTo, limit: 50 }).catch(() => [] as HistoryEvent[]),
+      listHistory(companyId, { farmId: selectedFarmId, from: historyFrom, to: historyTo, limit: 200 }).catch(() => [] as HistoryEvent[]),
     ])
       .then(([visits, history]) => {
         setHistoryVisits(visits);
@@ -758,7 +766,7 @@ function ConsultorFormPage() {
   const FarmPickerList = () => (
     <div className="space-y-3">
       <button
-        onClick={() => setSelectedFarmId("__alertas__")}
+        onClick={() => { setAlertsKind("todos"); setSelectedFarmId("__alertas__"); }}
         className="flex w-full items-center justify-between rounded-2xl border border-warning/40 bg-warning/10 p-4 text-left transition-transform active:scale-[0.98]"
       >
         <div className="flex items-center gap-3">
@@ -771,6 +779,26 @@ function ConsultorFormPage() {
           </div>
         </div>
         <ChevronRight className="h-5 w-5 text-warning" />
+      </button>
+      <button
+        onClick={() => { setAlertsKind("ocorrencias"); setSelectedFarmId("__alertas__"); }}
+        className="flex w-full items-center justify-between rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-left transition-transform active:scale-[0.98]"
+      >
+        <div className="flex items-center gap-3">
+          <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-destructive/15 text-destructive">
+            <AlertTriangle className="h-5 w-5" />
+            {occurrenceAlerts.length > 0 && (
+              <span className="absolute -right-1 -top-1 min-w-[16px] rounded-full bg-destructive px-1 text-center text-[9px] font-semibold leading-[16px] text-destructive-foreground">
+                {occurrenceAlerts.length > 99 ? "99+" : occurrenceAlerts.length}
+              </span>
+            )}
+          </div>
+          <div>
+            <div className="text-sm font-bold text-destructive">Ocorrências</div>
+            <div className="text-[10px] text-muted-foreground">Ocorrências abertas de todas as fazendas</div>
+          </div>
+        </div>
+        <ChevronRight className="h-5 w-5 text-destructive" />
       </button>
       {(me.assignments || []).map((a) => (
         <button
@@ -803,26 +831,47 @@ function ConsultorFormPage() {
   const renderPainel = () => {
     if (selectedFarmId === "__alertas__") {
       const filterFarmName = alertsFarmFilter ? me.assignments.find((a) => a.farm.id === alertsFarmFilter)?.farm.name : null;
-      const visibleAlerts = alertsFarmFilter ? allAlerts.filter((a) => a.farmId === alertsFarmFilter) : allAlerts;
+      const byFarm = alertsFarmFilter ? allAlerts.filter((a) => a.farmId === alertsFarmFilter) : allAlerts;
+      const onlyOcc = alertsKind === "ocorrencias";
+      const visibleAlerts = onlyOcc ? byFarm.filter((a) => String(a.id).startsWith("occ-")) : byFarm;
       return (
         <div className="space-y-6 pb-24">
           <div className="flex items-center justify-between rounded-2xl border border-border/60 bg-card px-4 py-3">
             <div className="flex min-w-0 items-center gap-2">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
-                <Bell className="h-4 w-4" />
+              <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${onlyOcc ? "bg-destructive/15 text-destructive" : "bg-warning/15 text-warning"}`}>
+                {onlyOcc ? <AlertTriangle className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
               </div>
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold">Alertas</p>
+                <p className="truncate text-sm font-bold">{onlyOcc ? "Ocorrências abertas" : "Alertas"}</p>
                 <p className="text-[10px] text-muted-foreground">{filterFarmName ?? "Todas as fazendas"}</p>
               </div>
             </div>
             <Button
               size="sm"
               variant="outline"
-              onClick={() => { setSelectedFarmId(alertsFarmFilter); setAlertsFarmFilter(null); }}
+              onClick={() => { setSelectedFarmId(alertsFarmFilter); setAlertsFarmFilter(null); setAlertsKind("todos"); }}
             >
               Voltar
             </Button>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex flex-1 gap-2">
+              {([["todos", "Todos os alertas"], ["ocorrencias", "Ocorrências"]] as const).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setAlertsKind(k)}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium ${alertsKind === k ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {onlyOcc && (
+              <Button size="sm" onClick={() => navigate({ to: "/campo/ocorrencia" })}>
+                <Plus className="h-4 w-4" /> Registrar
+              </Button>
+            )}
           </div>
           {alertsFarmFilter && (
             <div className="flex flex-wrap gap-2">
@@ -851,7 +900,7 @@ function ConsultorFormPage() {
           {allAlertsLoading ? (
             <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
           ) : visibleAlerts.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">Sem alertas no momento.</p>
+            <p className="py-8 text-center text-sm text-muted-foreground">{onlyOcc ? "Sem ocorrências abertas no período." : "Sem alertas no momento."}</p>
           ) : (
             <ul className="space-y-2">
               {visibleAlerts.map((a) => (
@@ -988,35 +1037,41 @@ function ConsultorFormPage() {
           )}
         </header>
 
-        {/* Alertas como notificação: só o aviso; a lista completa abre ao tocar. */}
+        {/* Alertas e Ocorrências como atalhos: só o aviso; a lista abre ao tocar. */}
         {(() => {
           const count = allAlerts.filter((a) => a.farmId === selectedFarm.id).length;
-          return (
+          const occCount = occurrenceAlerts.filter((a) => a.farmId === selectedFarm.id).length;
+          const tile = (opts: { kind: "todos" | "ocorrencias"; n: number; label: string; empty: string; icon: React.ReactNode; tone: "warning" | "destructive" }) => (
             <button
               type="button"
-              onClick={() => { setAlertsFarmFilter(selectedFarm.id); setSelectedFarmId("__alertas__"); }}
-              className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition active:scale-[0.98] ${
-                count > 0 ? "border-warning/40 bg-warning/10" : "border-border/60 bg-card"
+              onClick={() => { setAlertsKind(opts.kind); setAlertsFarmFilter(selectedFarm.id); setSelectedFarmId("__alertas__"); }}
+              className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-left transition active:scale-[0.98] ${
+                opts.n > 0 ? (opts.tone === "warning" ? "border-warning/40 bg-warning/10" : "border-destructive/30 bg-destructive/5") : "border-border/60 bg-card"
               }`}
             >
-              <span className="flex items-center gap-3">
-                <span className={`relative flex h-9 w-9 items-center justify-center rounded-xl ${count > 0 ? "bg-warning/20 text-warning" : "bg-secondary text-muted-foreground"}`}>
-                  <Bell className="h-4 w-4" />
-                  {count > 0 && (
-                    <span className="absolute -right-1 -top-1 min-w-[16px] rounded-full bg-destructive px-1 text-center text-[9px] font-semibold leading-[16px] text-destructive-foreground">
-                      {count > 99 ? "99+" : count}
-                    </span>
-                  )}
-                </span>
-                <span>
-                  <span className="block text-sm font-semibold">
-                    {allAlertsLoading ? "Carregando alertas..." : count > 0 ? `${count} alerta(s) nesta fazenda` : "Sem alertas nesta fazenda"}
+              <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                opts.n > 0 ? (opts.tone === "warning" ? "bg-warning/20 text-warning" : "bg-destructive/15 text-destructive") : "bg-secondary text-muted-foreground"
+              }`}>
+                {opts.icon}
+                {opts.n > 0 && (
+                  <span className="absolute -right-1 -top-1 min-w-[16px] rounded-full bg-destructive px-1 text-center text-[9px] font-semibold leading-[16px] text-destructive-foreground">
+                    {opts.n > 99 ? "99+" : opts.n}
                   </span>
-                  <span className="block text-[10px] text-muted-foreground">Toque para ver todos os alertas</span>
+                )}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{opts.label}</span>
+                <span className="block truncate text-[10px] text-muted-foreground">
+                  {allAlertsLoading ? "Carregando..." : opts.n > 0 ? `${opts.n} nesta fazenda` : opts.empty}
                 </span>
               </span>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
             </button>
+          );
+          return (
+            <div className="grid grid-cols-2 gap-2">
+              {tile({ kind: "todos", n: count, label: "Alertas", empty: "Nenhum alerta", icon: <Bell className="h-4 w-4" />, tone: "warning" })}
+              {tile({ kind: "ocorrencias", n: occCount, label: "Ocorrências", empty: "Nenhuma aberta", icon: <AlertTriangle className="h-4 w-4" />, tone: "destructive" })}
+            </div>
           );
         })()}
 
@@ -1521,20 +1576,72 @@ function ConsultorFormPage() {
                 <History className="h-4 w-4" />
                 <h2 className="text-sm">Linha do tempo</h2>
               </div>
-              {historyEvents.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Sem eventos nesse período.</p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {historyEvents.map((h) => (
-                    <li key={h.id} className="text-xs">
-                      <span className="text-muted-foreground">{new Date(h.date).toLocaleDateString("pt-BR")}</span>
-                      {" — "}
-                      <span className="font-medium">{h.title}</span>
-                      {h.subtitle && <span className="text-muted-foreground"> · {h.subtitle}</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {(() => {
+                // Chuva é gravada como ocorrência (tipo clima): o filtro "Chuva"
+                // separa essas das demais ocorrências.
+                const isRain = (h: HistoryEvent) =>
+                  h.kind === "ocorrencia" && /chuva|mm\b/i.test(`${h.title ?? ""} ${h.subtitle ?? ""}`);
+                const kinds = [
+                  { value: "tudo", label: "Tudo" },
+                  { value: "sangria", label: "Sangria" },
+                  { value: "producao", label: "Produção" },
+                  { value: "estimulacao", label: "Estimulação" },
+                  { value: "ocorrencia", label: "Ocorrência" },
+                  { value: "chuva", label: "Chuva" },
+                ] as const;
+                const visible = historyEvents.filter((h) =>
+                  historyKind === "tudo" ? true
+                    : historyKind === "chuva" ? isRain(h)
+                    : historyKind === "ocorrencia" ? h.kind === "ocorrencia" && !isRain(h)
+                    : h.kind === historyKind,
+                );
+                return (
+                  <>
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {kinds.map((k) => (
+                        <button
+                          key={k.value}
+                          type="button"
+                          onClick={() => setHistoryKind(k.value)}
+                          className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                            historyKind === k.value ? "border-primary bg-primary text-primary-foreground" : "border-border/60 text-muted-foreground"
+                          }`}
+                        >
+                          {k.label}
+                        </button>
+                      ))}
+                    </div>
+                    {visible.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">Sem eventos nesse período.</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {visible.map((h) => {
+                          const rain = isRain(h);
+                          return (
+                            <li key={h.id} className="flex items-start gap-2 text-xs">
+                              {rain ? (
+                                <CloudRain className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-600" />
+                              ) : h.kind === "ocorrencia" ? (
+                                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
+                              ) : h.kind === "estimulacao" ? (
+                                <FlaskConical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-chart-3" />
+                              ) : (
+                                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
+                              )}
+                              <span>
+                                <span className="text-muted-foreground">{new Date(h.date).toLocaleDateString("pt-BR")}</span>
+                                {" — "}
+                                <span className="font-medium">{h.title}</span>
+                                {h.subtitle && <span className="text-muted-foreground"> · {h.subtitle}</span>}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </>
+                );
+              })()}
             </section>
           </>
         )}

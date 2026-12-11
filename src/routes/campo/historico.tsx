@@ -26,13 +26,19 @@ const KIND_STYLE: Record<string, string> = {
   ocorrencia: "bg-destructive/15 text-destructive",
   agenda: "bg-warning/20 text-warning",
   fotografia: "bg-muted text-muted-foreground",
+  chuva: "bg-sky-500/15 text-sky-700",
 };
 const KIND_LABEL: Record<string, string> = {
   sangria: "Sangria", producao: "Produção", estimulacao: "Estimulação",
-  ocorrencia: "Ocorrência", agenda: "Agenda", fotografia: "Foto",
+  ocorrencia: "Ocorrência", agenda: "Agenda", fotografia: "Foto", chuva: "Chuva",
 };
 
-const KIND_TABS = ["tudo", "sangria", "producao", "estimulacao", "ocorrencia"] as const;
+const KIND_TABS = ["tudo", "sangria", "producao", "estimulacao", "ocorrencia", "chuva"] as const;
+
+// Chuva é gravada como ocorrência (tipo clima); o filtro "Chuva" separa essas
+// das demais ocorrências.
+const isRainEvent = (e: HistoryEvent) =>
+  e.kind === "ocorrencia" && /chuva|mm\b/i.test(`${e.title ?? ""} ${e.subtitle ?? ""}`);
 type KindTab = typeof KIND_TABS[number];
 
 const PERIODS = [
@@ -494,7 +500,10 @@ function HistoricoPage() {
   };
 
   const grouped = useMemo(() => {
-    const f = kindTab === "tudo" ? entries : entries.filter((e) => e.kind === kindTab);
+    const f = kindTab === "tudo" ? entries
+      : kindTab === "chuva" ? entries.filter(isRainEvent)
+      : kindTab === "ocorrencia" ? entries.filter((e) => e.kind === "ocorrencia" && !isRainEvent(e))
+      : entries.filter((e) => e.kind === kindTab);
     const byDay = new Map<string, HistoryEvent[]>();
     for (const e of f) {
       // `e.date` inválido viraria "Invalid Date" no agrupamento — descarta em vez de quebrar a página.
@@ -650,7 +659,7 @@ function HistoricoPage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="mb-1 flex items-center gap-2">
-                            {e.kind === "ocorrencia" && /chuva|mm\b/i.test(`${e.title ?? ""} ${e.subtitle ?? ""}`) ? (
+                            {isRainEvent(e) ? (
                               <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-sky-500/15 text-sky-700" title="Chuva">
                                 <CloudRain className="h-3.5 w-3.5" />
                               </span>
@@ -659,8 +668,8 @@ function HistoricoPage() {
                                 <AlertTriangle className="h-3.5 w-3.5" />
                               </span>
                             ) : null}
-                            <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase ${KIND_STYLE[e.kind] ?? "bg-muted text-muted-foreground"}`}>
-                              {KIND_LABEL[e.kind] ?? e.kind}
+                            <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase ${KIND_STYLE[isRainEvent(e) ? "chuva" : e.kind] ?? "bg-muted text-muted-foreground"}`}>
+                              {isRainEvent(e) ? "Chuva" : KIND_LABEL[e.kind] ?? e.kind}
                             </span>
                             {early && (
                               <span className="rounded-md bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-warning">
