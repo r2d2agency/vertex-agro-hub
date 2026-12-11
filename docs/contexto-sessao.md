@@ -174,6 +174,7 @@
 | 2026-12-11 | Consultor: atalho "Ocorrências" (ocorrências abertas) na home e no painel da fazenda, ao lado de Alertas; lista com filtro Todos/Ocorrências e botão Registrar. Histórico (monitor e consultor) ganhou filtro "Chuva" após Estimulação e Ocorrência; chuva = ocorrência clima com "chuva"/"mm", fora do filtro Ocorrência. |
 | 2026-12-11 | Pré-cadastro (sangrador/monitor/operador) aceita só apelido + WhatsApp: sem nome completo, CPF e fotos do documento ficam opcionais. Migration `20261211120000_pre_registration_nickname` (coluna `nickname`, `cpf` nullable; sem nome, `full_name` guarda o apelido). No RH o card mostra "Incompleto", link do WhatsApp e campos para completar nome e CPF antes de "Criar no RH" (criação da pessoa exige CPF ou e-mail). |
 | 2026-12-11 | Consultor "Sangrias de hoje": deixou de usar o código fixo "X" (tudo aparecia "incompleta"); mostra tabela · nome da tarefa do catálogo (`listTappingTasks`), destacando só tarefas meia/meio. Diálogo do resumo mostra o período escolhido em vez de "Mês atual". |
+| 2026-12-11 | Consultor: Alertas mostra só alertas do sistema e Ocorrências só ocorrências abertas (antes Alertas incluía as ocorrências e as duas listas ficavam iguais). Chuva (ocorrência clima com "chuva"/"mm") saiu das duas listas e do contador do sino. |
 
 ## Notas rápidas
 - Solicitação original do usuário preservada na mensagem da sessão; resumo estruturado acima. 

@@ -113,6 +113,8 @@ function ConsultorFormPage() {
   // de uma fazenda, quando aberta a partir dela).
   const [allAlerts, setAllAlerts] = useState<FieldAlertItem[]>([]);
   const occurrenceAlerts = useMemo(() => allAlerts.filter((a) => String(a.id).startsWith("occ-")), [allAlerts]);
+  // Alertas do sistema (sem as ocorrências, que têm atalho próprio).
+  const systemAlerts = useMemo(() => allAlerts.filter((a) => !String(a.id).startsWith("occ-")), [allAlerts]);
   const [allAlertsLoading, setAllAlertsLoading] = useState(false);
   const [alertsPeriod, setAlertsPeriod] = useState<"hoje" | "7dias" | "30dias" | "custom">("7dias");
   const [alertsCustomRange, setAlertsCustomRange] = useState<{ from: string; to: string } | null>(null);
@@ -315,6 +317,8 @@ function ConsultorFormPage() {
         });
         occurrenceLists.flat().forEach((o) => {
           if (o.type === "checkin") return;
+          // Chuva é registro de clima, não alerta nem ocorrência a tratar.
+          if (o.type === "clima" && /chuva|mm\b/i.test(`${o.title ?? ""} ${o.description ?? ""}`)) return;
           items.push({
             id: `occ-${o.id}`,
             farmId: o.farmId,
@@ -836,7 +840,7 @@ function ConsultorFormPage() {
       const filterFarmName = alertsFarmFilter ? me.assignments.find((a) => a.farm.id === alertsFarmFilter)?.farm.name : null;
       const byFarm = alertsFarmFilter ? allAlerts.filter((a) => a.farmId === alertsFarmFilter) : allAlerts;
       const onlyOcc = alertsKind === "ocorrencias";
-      const visibleAlerts = onlyOcc ? byFarm.filter((a) => String(a.id).startsWith("occ-")) : byFarm;
+      const visibleAlerts = byFarm.filter((a) => String(a.id).startsWith("occ-") === onlyOcc);
       return (
         <div className="space-y-6 pb-24">
           <div className="flex items-center justify-between rounded-2xl border border-border/60 bg-card px-4 py-3">
@@ -859,7 +863,7 @@ function ConsultorFormPage() {
           </div>
           <div className="flex items-center gap-2">
             <div className="flex flex-1 gap-2">
-              {([["todos", "Todos os alertas"], ["ocorrencias", "Ocorrências"]] as const).map(([k, label]) => (
+              {([["todos", "Alertas"], ["ocorrencias", "Ocorrências"]] as const).map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
@@ -1042,7 +1046,7 @@ function ConsultorFormPage() {
 
         {/* Alertas e Ocorrências como atalhos: só o aviso; a lista abre ao tocar. */}
         {(() => {
-          const count = allAlerts.filter((a) => a.farmId === selectedFarm.id).length;
+          const count = systemAlerts.filter((a) => a.farmId === selectedFarm.id).length;
           const occCount = occurrenceAlerts.filter((a) => a.farmId === selectedFarm.id).length;
           const tile = (opts: { kind: "todos" | "ocorrencias"; n: number; label: string; empty: string; icon: React.ReactNode; tone: "warning" | "destructive" }) => (
             <button
