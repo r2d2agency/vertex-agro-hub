@@ -436,6 +436,7 @@ export function SangriaSummarySection({
         category={sangriaDetail}
         summary={sangriaSummary}
         monthOffset={monthOffset}
+        periodLabel={range.label}
         taskNames={taskNames}
         tableNames={tableNames}
         earlyCode={earlyCode}
@@ -462,11 +463,13 @@ function SummaryCell({ value, label, tone, onClick }: { value: number; label: st
 }
 
 function DailySangriaDialog({
-  category, summary, monthOffset, taskNames, tableNames, earlyCode, onClose, onSelectTapper,
+  category, summary, monthOffset, periodLabel, taskNames, tableNames, earlyCode, onClose, onSelectTapper,
 }: {
   category: SangriaCategory | null;
   summary: SangriaSummary;
   monthOffset: number;
+  /** Período escolhido no resumo (ex.: "Hoje"). */
+  periodLabel?: string;
   taskNames: Map<string, string>;
   tableNames: Map<string, Map<string, string>>;
   earlyCode: string;
@@ -555,7 +558,7 @@ function DailySangriaDialog({
           {category === "rain" && (
             <p className="text-[11px] text-muted-foreground">Não realizadas no dia em que houve apontamento de chuva na fazenda.</p>
           )}
-          <p className="text-xs text-muted-foreground">{monthLabel(monthOffset)}</p>
+          <p className="text-xs text-muted-foreground">{periodLabel ?? monthLabel(monthOffset)}</p>
         </DialogHeader>
         <div className="space-y-2">
           <Select value={tapperFilter} onValueChange={setTapperFilter}>

@@ -62,7 +62,7 @@ import {
   listFarmTeam, listPersonEvaluations, type FarmAssignment as TeamAssignment, type PersonEvaluation,
 } from "@/lib/people.functions";
 import { listOccurrences, OCC_TYPES, type Occurrence } from "@/lib/ocorrencias.functions";
-import { listTappingRecords, type TappingRecord } from "@/lib/sangrias.functions";
+import { isPartialTask, listTappingRecords, listTappingTasks, TASK_EXTENTS, type TappingRecord, type TappingTask } from "@/lib/sangrias.functions";
 import { stimConcentrationOptions, useStimConcentrations } from "@/lib/stim-concentrations";
 import { stimProductOptions, useStimProducts } from "@/lib/stim-products";
 import { listAlertEvents, type AlertEvent } from "@/lib/alertas.functions";
@@ -107,6 +107,7 @@ function ConsultorFormPage() {
   const [farmCheckinsToday, setFarmCheckinsToday] = useState<Occurrence[]>([]);
   const [farmTappingToday, setFarmTappingToday] = useState<TappingRecord[]>([]);
   const [farmTappingTables, setFarmTappingTables] = useState<FieldTappingTable[]>([]);
+  const [farmTaskCatalog, setFarmTaskCatalog] = useState<TappingTask[]>([]);
   // Alertas viram notificação: a lista de todas as fazendas é carregada
   // sempre, alimenta o sino do topo e a tela "Alertas" (com filtro opcional
   // de uma fazenda, quando aberta a partir dela).
@@ -265,8 +266,10 @@ function ConsultorFormPage() {
       listInsights(companyId).catch(() => [] as AiInsight[]),
       listTasks(companyId, { farmId: selectedFarmId }).catch(() => [] as ScheduledTask[]),
       listFieldTappingTables(companyId).catch(() => [] as FieldTappingTable[]),
+      listTappingTasks(companyId).catch(() => [] as TappingTask[]),
     ])
-      .then(([occurrences, tapping, insights, tasks, tappingTables]) => {
+      .then(([occurrences, tapping, insights, tasks, tappingTables, taskCatalog]) => {
+        setFarmTaskCatalog(Array.isArray(taskCatalog) ? taskCatalog : []);
         setFarmCheckinsToday(occurrences.filter((o) => o.type === "checkin"));
         setFarmTappingToday(tapping);
         setFarmTappingTables(tappingTables);
@@ -1150,12 +1153,19 @@ function ConsultorFormPage() {
                   {farmTappingToday.map((r) => {
                     const table = farmTappingTables.find((t) => t.id === r.tappingTableId);
                     const tableLabel = table?.notation || table?.name || "Sem tabela";
-                    const complete = (r.taskExtent ?? "").split(",").includes("X");
+                    // A tarefa vem do catálogo da empresa (código gravado na
+                    // sangria); só é parcial quando a própria tarefa é meia.
+                    const code = r.taskExtent ?? "";
+                    const taskName = farmTaskCatalog.find((t) => t.code === code)?.label
+                      ?? TASK_EXTENTS.find((t) => t.value === code)?.label
+                      ?? ({ X: "Tabela completa", M: "Meia tabela", "/": "Tabela adiantada", "1": "Reposição" } as Record<string, string>)[code]
+                      ?? (code || "Sem tarefa");
+                    const partial = isPartialTask(code) || code === "M" || /\bmei[ao]\b/i.test(taskName);
                     return (
-                      <li key={r.id} className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-foreground">{r.sangradorName}</span>
-                        <span className={complete ? "text-muted-foreground" : "font-medium text-warning"}>
-                          {tableLabel}{!complete ? " incompleta" : ""}
+                      <li key={r.id} className="flex items-center justify-between gap-3 text-xs">
+                        <span className="min-w-0 truncate font-medium text-foreground">{r.sangradorName}</span>
+                        <span className={`shrink-0 text-right ${partial ? "font-medium text-warning" : "text-muted-foreground"}`}>
+                          {tableLabel} · {taskName}
                         </span>
                       </li>
                     );
