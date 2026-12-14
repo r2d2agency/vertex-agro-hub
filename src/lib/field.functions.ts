@@ -1,9 +1,8 @@
-import { ApiError, apiRequest, setAuthTokens } from "@/lib/api";
-import { enqueueMutation, flushOutbox } from "@/lib/offline/queue";
+import { offlineUserId, ApiError, apiRequest, setAuthTokens } from "@/lib/api";
+import { enqueueMutation, flushOutbox, mutationKey } from "@/lib/offline/queue";
 import { idbGet, idbPut } from "@/lib/offline/idb";
 import type { TappingRecord } from "@/lib/sangrias.functions";
 
-const FIELD_ME_CACHE_KEY = "field:me";
 
 export type FieldMe = {
   user: { id: string; email: string; fullName?: string | null; mustChangePassword?: boolean };
@@ -40,14 +39,15 @@ export type FieldTapperTable = FieldTappingTable & { linkId: string; treeCount: 
 
 export type Coords = { latitude: number; longitude: number; accuracyM?: number };
 
-export async function listFieldTappers(companyId: string, farmId: string) {
+export async function listFieldTappers(companyId: string, farmId: string, fresh = false) {
   const qs = new URLSearchParams({ companyId, farmId });
-  const key = `field:tappers:${companyId}:${farmId}`;
+  const key = `field:${offlineUserId()}:tappers:${companyId}:${farmId}`;
   try {
     const data = await apiRequest<FieldTapper[]>(`/field/tappers?${qs.toString()}`);
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {
+    if (fresh || (e instanceof ApiError && e.status < 500)) throw e;
     const cached = await idbGet<{ key: string; data: FieldTapper[] }>("cache", key);
     if (cached?.data) return cached.data;
     throw e;
@@ -65,38 +65,40 @@ export type FieldTapperPlot = {
   tables: Array<{ tappingTableId: string; name: string; notation: string | null; treeCount: number | null }>;
 };
 
-export async function listFieldTapperPlots(companyId: string, tapperKey: string, farmId: string) {
+export async function listFieldTapperPlots(companyId: string, tapperKey: string, farmId: string, fresh = false) {
   const qs = new URLSearchParams({ companyId, tapperKey, farmId });
-  const key = `field:tapper-plots:${companyId}:${tapperKey}:${farmId}`;
+  const key = `field:${offlineUserId()}:tapper-plots:${companyId}:${tapperKey}:${farmId}`;
   try {
     const data = await apiRequest<FieldTapperPlot[]>(`/field/tapper-plots?${qs.toString()}`);
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {
+    if (fresh || (e instanceof ApiError && e.status < 500)) throw e;
     const cached = await idbGet<{ key: string; data: FieldTapperPlot[] }>("cache", key);
     if (cached?.data) return cached.data;
     throw e;
   }
 }
 
-export async function listFieldTappingTables(companyId: string) {
+export async function listFieldTappingTables(companyId: string, fresh = false) {
   const qs = new URLSearchParams({ companyId });
-  const key = `field:tapping-tables:${companyId}`;
+  const key = `field:${offlineUserId()}:tapping-tables:${companyId}`;
   try {
     const data = await apiRequest<FieldTappingTable[]>(`/field/tapping-tables?${qs.toString()}`);
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {
+    if (fresh || (e instanceof ApiError && e.status < 500)) throw e;
     const cached = await idbGet<{ key: string; data: FieldTappingTable[] }>("cache", key);
     if (cached?.data) return cached.data;
     throw e;
   }
 }
 
-export async function listFieldTapperTables(companyId: string, tapperKey: string, plotId?: string): Promise<FieldTapperTable[]> {
+export async function listFieldTapperTables(companyId: string, tapperKey: string, plotId?: string, fresh = false): Promise<FieldTapperTable[]> {
   const qs = new URLSearchParams({ companyId, tapperKey });
   if (plotId) qs.set("plotId", plotId);
-  const key = `field:tapper-tables:${companyId}:${tapperKey}:${plotId ?? ""}`;
+  const key = `field:${offlineUserId()}:tapper-tables:${companyId}:${tapperKey}:${plotId ?? ""}`;
   try {
     const links = await apiRequest<Array<{
       id: string; treeCount: number | null;
@@ -108,20 +110,25 @@ export async function listFieldTapperTables(companyId: string, tapperKey: string
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {
+    if (fresh || (e instanceof ApiError && e.status < 500)) throw e;
     const cached = await idbGet<{ key: string; data: FieldTapperTable[] }>("cache", key);
     if (cached?.data) return cached.data;
     throw e;
   }
 }
 
-export async function getFieldMe(): Promise<FieldMe> {
+export async function getFieldMe(fresh = false): Promise<FieldMe> {
+  const owner = offlineUserId();
+  const FIELD_ME_CACHE_KEY = "field:me:" + owner;
   try {
     const data = await apiRequest<FieldMe>("/field/me");
-    await idbPut("cache", { key: FIELD_ME_CACHE_KEY, ...data });
+    if (owner && data.user.id === owner) await idbPut("cache", { key: FIELD_ME_CACHE_KEY, ...data });
     return data;
   } catch (e) {
+    if (fresh || (e instanceof ApiError && e.status < 500) || !owner || owner !== offlineUserId()) throw e;
     const cached = await idbGet<FieldMe & { key: string }>("cache", FIELD_ME_CACHE_KEY);
     if (cached) return cached;
+    if (!navigator.onLine) throw new Error("Esta conta ainda não tem dados neste aparelho. Entre com internet para preparar o acesso offline.");
     throw e;
   }
 }
@@ -141,7 +148,10 @@ export async function captureLocation(timeout = 10000): Promise<Coords | null> {
   });
 }
 
-async function submit<T = unknown>(path: string, method: "POST" | "PATCH" | "PUT" | "DELETE", body: any, label: string): Promise<{ queued: false; data: T } | { queued: true; key: string }> {
+async function submit<T = unknown>(path: string, method: "POST" | "PATCH" | "PUT" | "DELETE", body: any, label: string, tapperKey?: string): Promise<{ queued: false; data: T } | { queued: true; key: string }> {
+  const owner = offlineUserId();
+  if (!owner) throw new Error("Entre novamente para registrar dados de campo.");
+  const key = mutationKey();
   // Se já está online, tenta enviar direto — só cai na fila offline se a
   // tentativa falhar (rede caiu na hora, servidor fora) ou se o dispositivo
   // já estiver offline. Antes, todo registro ia direto pra fila e só saía
@@ -149,7 +159,10 @@ async function submit<T = unknown>(path: string, method: "POST" | "PATCH" | "PUT
   // então ficava "pendente" mesmo com internet normal.
   if (typeof navigator === "undefined" || navigator.onLine) {
     try {
-      const data = await apiRequest<T>(path, { method, body: JSON.stringify(body) });
+      const data = await apiRequest<T>(path, {
+        method, body: JSON.stringify(body), headers: { "x-idempotency-key": key },
+        signal: AbortSignal.timeout(15000),
+      });
       return { queued: false, data };
     } catch (error: any) {
       // Conflitos e erros de validação foram recebidos pelo servidor: não devem
@@ -158,8 +171,13 @@ async function submit<T = unknown>(path: string, method: "POST" | "PATCH" | "PUT
       // Falhas de rede/servidor ficam na fila para replay posterior.
     }
   }
-  const key = await enqueueMutation({ path, method, body, label });
+  if (owner !== offlineUserId()) throw new Error("Sessão alterada");
+  await enqueueMutation({ key, path, method, body, label, tapperKey });
   return { queued: true, key };
+}
+
+export function completeFieldTask(id: string) {
+  return submit("/scheduled-tasks/" + id, "PATCH", { status: "concluida" }, "Conclusão de tarefa");
 }
 
 export function submitTapping(input: {
@@ -172,7 +190,7 @@ export function submitTapping(input: {
   photoUrls?: string[]; audioUrl?: string | null;
   divergent?: boolean;
   allowDuplicate?: boolean;
-}) {
+}, tapperKey?: string) {
   const data = { ...input };
   if (data.tapperId === null) delete data.tapperId;
   if (data.taskExtent === null) delete data.taskExtent;
@@ -185,7 +203,7 @@ export function submitTapping(input: {
   if (data.adherencePct === null) delete data.adherencePct;
   if (!data.photoUrls?.length) delete data.photoUrls;
   if (data.audioUrl === null || data.audioUrl === undefined) delete data.audioUrl;
-  return submit<TappingRecord>("/tapping-records", "POST", data, `Sangria — ${input.sangradorName}`);
+  return submit<TappingRecord>("/tapping-records", "POST", data, `Sangria — ${input.sangradorName}`, tapperKey);
 }
 
 export function submitTappingUpdate(id: string, input: Record<string, unknown>) {
@@ -239,14 +257,7 @@ export async function submitCheckin(input: {
   taskId?: string; latitude?: number; longitude?: number;
   accuracyM?: number; notes?: string; photoUrl?: string; strict?: boolean;
 }) {
-  if (typeof navigator !== "undefined" && navigator.onLine) {
-    await apiRequest("/field/checkin", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-    return { queued: false };
-  }
-  return submit("/field/checkin", "POST", input, "Check-in GPS");
+  return submit("/field/checkin", "POST", { ...input, recordedAt: new Date().toISOString() }, "Check-in GPS");
 }
 
 export async function submitOperationLog(input: any) {

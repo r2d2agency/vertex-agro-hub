@@ -2,10 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Camera, CheckCircle2, ChevronRight, Loader2 } from "lucide-react";
 import {
-  getFieldMe, captureLocation, submitCheckin, submitStimulation, listFieldTapperTables,
+  getFieldMe, completeFieldTask, captureLocation, submitCheckin, submitStimulation, listFieldTapperTables,
   type FieldMe, type FieldTapperTable,
 } from "@/lib/field.functions";
-import { listTasks, updateTask, categoryStyle, categoryLabel, type ScheduledTask, type StimulationTaskMeta } from "@/lib/agenda.functions";
+import { listTasks, categoryStyle, categoryLabel, type ScheduledTask, type StimulationTaskMeta } from "@/lib/agenda.functions";
 import { uploadFile } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -47,7 +47,7 @@ function AgendaPage() {
         : Array.from(new Set(m.assignments.map((a) => a.farm.companyId)));
       const all: ScheduledTask[] = [];
       for (const cid of companyIds) {
-        try { all.push(...(await listTasks(cid, { from: today, to: in30 }))); } catch { /* ignore */ }
+        try { all.push(...(await listTasks(cid, { from: today, to: in30 }))); } catch { toast.error("Agenda indisponível. Atualize os dados com internet."); }
       }
       setTasks(all.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)));
       setLoading(false);
@@ -63,9 +63,9 @@ function AgendaPage() {
   const filtered = useMemo(() => {
     const today = getLocalIsoDate();
     const in7 = getLocalIsoDate(new Date(Date.now() + 7 * 86400000));
-    if (tab === "hoje") return tasks.filter((t) => t.scheduledAt.slice(0, 10) === today);
-    if (tab === "semana") return tasks.filter((t) => t.scheduledAt.slice(0, 10) <= in7);
-    return tasks.filter((t) => t.scheduledAt.slice(0, 10) > in7);
+    if (tab === "hoje") return tasks.filter((t) => getLocalIsoDate(new Date(t.scheduledAt)) === today);
+    if (tab === "semana") return tasks.filter((t) => getLocalIsoDate(new Date(t.scheduledAt)) <= in7);
+    return tasks.filter((t) => getLocalIsoDate(new Date(t.scheduledAt)) > in7);
   }, [tasks, tab]);
 
   async function conclude(t: ScheduledTask) {
@@ -74,17 +74,22 @@ function AgendaPage() {
       return;
     }
     setBusy(t.id);
-    const loc = await captureLocation();
-    const res = await submitCheckin({
-      companyId: t.companyId,
-      farmId: t.farmId ?? undefined,
-      taskId: t.id,
-      notes: `Conclusão de: ${t.title}`,
-      ...loc,
-    });
-    setBusy(null);
-    setTasks((cur) => cur.map((x) => x.id === t.id ? { ...x, status: "concluida" } : x));
-    toast.success(res.queued ? "Conclusão em fila" : "Tarefa concluída");
+    try {
+      const loc = await captureLocation();
+      const res = await submitCheckin({
+        companyId: t.companyId,
+        farmId: t.farmId ?? undefined,
+        taskId: t.id,
+        notes: `Conclusão de: ${t.title}`,
+        ...loc,
+      });
+      setTasks((cur) => cur.map((x) => x.id === t.id ? { ...x, status: "concluida" } : x));
+      toast.success(res.queued ? "Conclusão em fila" : "Tarefa concluída");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao concluir tarefa");
+    } finally {
+      setBusy(null);
+    }
   }
 
   function openConfirm(t: ScheduledTask) {
@@ -130,22 +135,10 @@ function AgendaPage() {
           confirmPhotos.length ? `Fotos: ${confirmPhotos.join(", ")}` : undefined,
         ].filter(Boolean).join("\n") || undefined,
       });
-      await updateTask(t.id, {
-        farmId: t.farmId ?? undefined,
-        plotId: t.plotId ?? undefined,
-        teamId: t.teamId ?? undefined,
-        title: t.title,
-        description: t.description ?? undefined,
-        category: t.category,
-        priority: t.priority,
-        status: "concluida",
-        scheduledAt: t.scheduledAt,
-        dueAt: t.dueAt ?? undefined,
-        responsible: t.responsible ?? undefined,
-      });
+      const result = await completeFieldTask(t.id);
       setTasks((cur) => cur.map((x) => x.id === t.id ? { ...x, status: "concluida" } : x));
       setConfirmingId(null);
-      toast.success("Estimulação confirmada");
+      toast.success(result.queued ? "Confirmação em fila" : "Estimulação confirmada");
     } catch (e: any) {
       toast.error(e?.message ?? "Falha ao confirmar");
     } finally {

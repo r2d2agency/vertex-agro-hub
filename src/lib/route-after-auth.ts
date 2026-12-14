@@ -10,6 +10,10 @@ export async function routeAfterAuth(navigate: ReturnType<typeof useNavigate>) {
       navigate({ to: "/definir-senha", replace: true });
       return;
     }
+    if (!navigator.onLine) {
+      navigate({ to: "/campo", replace: true });
+      return;
+    }
     const isConsultant = me.primaryRole === "consultor";
     const isMonitor = me.primaryRole === "monitor";
     const isAdmin = !!me.isAdmin;
@@ -19,6 +23,12 @@ export async function routeAfterAuth(navigate: ReturnType<typeof useNavigate>) {
     } else if (isConsultant && !isAdmin) {
       navigate({ to: "/campo/consultor", replace: true });
     } else {
+      if (me.assignments.length) {
+        // Quem abre o painel também pode sair para o campo sem visitar a tela de sincronização.
+        void import("./offline/prepare-field-data")
+          .then(({ prepareFieldOfflineData }) => prepareFieldOfflineData(true))
+          .catch(() => undefined);
+      }
       navigate({ to: "/dashboard", replace: true });
     }
   } catch {

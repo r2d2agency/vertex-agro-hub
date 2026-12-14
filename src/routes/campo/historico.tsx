@@ -301,7 +301,7 @@ function HistoricoPage() {
     const catalogTasks = Array.from(taskNames.entries())
       .filter(([key]) => companyPrefix && key.startsWith(companyPrefix))
       .map(([key, label]) => ({ code: key.slice(companyPrefix.length), label }));
-    const byCode = new Map(TASK_EXTENTS.map((task) => [task.value, task.label]));
+    const byCode = new Map<string, string>(TASK_EXTENTS.map((task) => [task.value, task.label]));
     for (const task of catalogTasks) byCode.set(task.code, task.label);
     if (editDraft?.taskExtent && !byCode.has(editDraft.taskExtent)) byCode.set(editDraft.taskExtent, editDraft.taskExtent);
     return Array.from(byCode, ([code, label]) => ({ code, label }));

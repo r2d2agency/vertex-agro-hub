@@ -1,3 +1,4 @@
+import { checkinKey } from "@/lib/api";
 import { useMemo, useState } from "react";
 import { Loader2, MapPin, MapPinOff } from "lucide-react";
 import { toast } from "sonner";
@@ -67,7 +68,7 @@ export function CheckinSheet({
         strict: true,
       });
       const stamp = { farmId, plotId, at: Date.now() };
-      sessionStorage.setItem("vertex.field.checkin.v1", JSON.stringify(stamp));
+      localStorage.setItem(checkinKey(), JSON.stringify(stamp));
       toast.success(res.queued ? "Check-in salvo (offline)" : "Check-in registrado");
       onOpenChange(false);
       onDone(stamp);

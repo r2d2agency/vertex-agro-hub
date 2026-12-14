@@ -178,3 +178,11 @@
 
 ## Notas rápidas
 - Solicitação original do usuário preservada na mensagem da sessão; resumo estruturado acima. 
+
+## 2026-12-14 — Uso offline no campo
+
+- Objetivo e estado atual — Acesso sem sinal após uma sessão online. O app prepara a agenda de hoje e amanhã, catálogo de tarefas, sangradores, talhões, tabelas e rotações ao abrir o campo. A previsão de amanhã depende da tabela efetivamente realizada. O botão manual continua incluindo frota.
+- Implementação — `src/lib/offline/prepare-field-data.ts`, `src/components/vertex/field/offline-preparation.tsx`, funções de campo, agenda e sangria, fila IndexedDB, rotas de campo e `public/sw.js`. O indicador depende do download e das páginas em cache. Registros novos na fila têm identificação do usuário. O check-in local dura 12 horas e é removido ao sair.
+- API — `backend/src/field` aceita o instante original do check-in, grava o dia civil de Brasília em Occurrence.date e o instante em resolvedAt. GPS e raio continuam sujeitos às regras da empresa. Sem mudança de schema.
+- Validação — Builds do frontend e backend, TypeScript, proxy /api/health, cinco testes em `node --test scripts/test-field-checkin.cjs` após build do backend e teste de produção em `python scripts/test-field-offline.py` com Chromium, Playwright, GPS e API simulados. Para reproduzir, usar VITE_API_URL=/api no build e servir com node server.mjs na porta 8080.
+- Pendente — Publicar backend e frontend e validar em telefone real com conta de campo. Antes de sair da cobertura, abrir online e aguardar a confirmação de disponibilidade. O primeiro acesso requer internet.

@@ -1,10 +1,11 @@
+import { OfflinePreparation } from "@/components/vertex/field/offline-preparation";
 import { createFileRoute, Outlet, useNavigate, redirect, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   LogOut, LayoutDashboard, WifiOff, Wifi, Download, Loader2, Bell,
   MapPin, MapPinOff, ShieldCheck, Crosshair,
 } from "lucide-react";
-import { hasAuthTokens, logout } from "@/lib/api";
+import { checkinKey, hasAuthTokens, logout } from "@/lib/api";
 import { getFieldMe, type FieldMe, type Coords } from "@/lib/field.functions";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { subscribeOutbox, flushOutbox } from "@/lib/offline/queue";
@@ -112,11 +113,10 @@ function useGps() {
   return state;
 }
 
-const CHECKIN_KEY = "vertex.field.checkin.v1";
 
 function readCheckin(): { farmId?: string; at: number } | null {
   try {
-    const raw = sessionStorage.getItem(CHECKIN_KEY);
+    const raw = localStorage.getItem(checkinKey());
     if (!raw) return null;
     const v = JSON.parse(raw);
     if (typeof v?.at !== "number") return null;
@@ -280,6 +280,7 @@ function FieldShell() {
         {!isMobile && !isConsultantRoute && <FieldDesktopNav role={role} />}
 
         <main className={`mx-auto px-4 py-4 ${isMobile ? "max-w-lg" : "max-w-2xl"}`}>
+          {me.assignments.length > 0 && <OfflinePreparation userId={me.user.id} />}
           {checkin || isConsultantRoute ? (
             <Outlet />
           ) : (
@@ -319,7 +320,7 @@ function CheckinGate({
   function startMonitor() {
     if (!farmId) return;
     const stamp = { farmId, at: Date.now() };
-    sessionStorage.setItem(CHECKIN_KEY, JSON.stringify(stamp));
+    localStorage.setItem(checkinKey(), JSON.stringify(stamp));
     onDone(stamp);
   }
 

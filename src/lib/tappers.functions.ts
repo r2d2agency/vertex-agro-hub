@@ -1,6 +1,6 @@
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest, offlineUserId } from "@/lib/api";
 import { idbGet, idbPut } from "@/lib/offline/idb";
-import { enqueueMutation } from "@/lib/offline/queue";
+import { enqueueMutation, listOutbox } from "@/lib/offline/queue";
 
 export type Tapper = {
   id: string;
@@ -296,6 +296,7 @@ export function listTapperTableLinks(companyId: string, tapperKey: string) {
 }
 
 export type TapperRotationState = {
+  linkStamp: string | null;
   rotation: {
     id: string;
     plotId: string;
@@ -312,19 +313,34 @@ export type TapperRotationState = {
   orderedLinks: TapperTableLink[];
 };
 
+export function followingTable(state: TapperRotationState, current: string) {
+  const index = state.orderedLinks.findIndex(link => link.tappingTableId === current);
+  return index < 0 ? null : state.orderedLinks[(index + 1) % state.orderedLinks.length].tappingTableId;
+}
+
 // A sequência de tabelas é por talhão: o mesmo sangrador pode ter mais de um
 // talhão e cada um tem o seu próprio percurso de sangria.
-export async function getTapperRotation(companyId: string, tapperKey: string, plotId?: string) {
+export async function getTapperRotation(companyId: string, tapperKey: string, plotId?: string, fresh = false) {
   const qs = new URLSearchParams({ companyId, tapperKey });
   if (plotId) qs.set("plotId", plotId);
-  const key = "tapper-rotation:" + companyId + ":" + tapperKey + ":" + (plotId || "");
+  const key = "tapper-rotation:" + offlineUserId() + ":" + companyId + ":" + tapperKey + ":" + (plotId || "");
   try {
     const data = await apiRequest<TapperRotationState>(`/tappers/rotation?${qs.toString()}`);
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {
+    if (fresh || (e instanceof ApiError && e.status < 500)) throw e;
     const cached = await idbGet<{ key: string; data: TapperRotationState }>("cache", key);
-    if (cached && cached.data) return cached.data;
+    if (cached?.data) {
+      const state = cached.data;
+      if (state.needsReset || !plotId) return state;
+      const pending = (await listOutbox()).reverse().find(item =>
+        !item.permanentlyFailed && item.path === "/tapping-records" && item.method === "POST" &&
+        item.body?.companyId === companyId && item.body.plotId === plotId &&
+        (item.tapperKey ?? item.body.tapperId) === tapperKey && item.body.tappingTableId);
+      const next = pending && followingTable(state, pending.body.tappingTableId);
+      return next ? { ...state, suggestedTableId: next } : state;
+    }
     throw e;
   }
 }
@@ -342,7 +358,7 @@ export function upsertTapperRotation(input: {
       throw error;
     }
 
-    const key = `tapper-rotation:${input.companyId}:${input.tapperKey}:${input.plotId}`;
+    const key = `tapper-rotation:${offlineUserId()}:${input.companyId}:${input.tapperKey}:${input.plotId}`;
     const cached = await idbGet<{ key: string; data: TapperRotationState }>("cache", key);
     if (!cached) throw error;
 

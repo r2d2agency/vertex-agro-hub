@@ -1,3 +1,4 @@
+import { checkinKey } from "@/lib/api";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import {
@@ -214,8 +215,7 @@ function ConsultorFormPage() {
   useEffect(() => {
     getFieldMe().then(setMe).catch(console.error);
 
-    const CHECKIN_KEY = "vertex.field.checkin.v1";
-    const raw = sessionStorage.getItem(CHECKIN_KEY);
+    const raw = localStorage.getItem(checkinKey());
     if (raw) {
       const stamp = JSON.parse(raw);
       if (Date.now() - stamp.at < 12 * 60 * 60 * 1000) {
@@ -441,7 +441,7 @@ function ConsultorFormPage() {
         const checkinActivity = name
           ? occurrences
               .filter((o) => o.type === "checkin" && (o.responsible ?? "").trim().toLowerCase() === name)
-              .map((o) => ({ id: `chk-${o.id}`, date: o.date, label: "Check-in na fazenda" }))
+              .map((o) => ({ id: `chk-${o.id}`, date: o.resolvedAt ?? o.date, label: "Check-in na fazenda" }))
           : [];
         setMemberActivity([...tappingActivity, ...checkinActivity].sort((a, b) => b.date.localeCompare(a.date)));
       })

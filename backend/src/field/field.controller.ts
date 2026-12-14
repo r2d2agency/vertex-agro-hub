@@ -79,7 +79,7 @@ export class FieldController {
   checkin(@Req() req: any, @Body() dto: {
     companyId: string; farmId?: string; plotId?: string;
     latitude?: number; longitude?: number; accuracyM?: number;
-    taskId?: string; notes?: string; photoUrl?: string; strict?: boolean;
+    taskId?: string; notes?: string; photoUrl?: string; strict?: boolean; recordedAt?: string;
   }) { return this.svc.checkin(req.user.sub, dto); }
 
   // ---------- Estimulações ----------

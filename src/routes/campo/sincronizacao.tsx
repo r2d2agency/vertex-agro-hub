@@ -124,7 +124,7 @@ function SyncPage() {
         <div>
           <h2 className="text-sm font-semibold">Preparar para trabalhar offline</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Baixa sangradores, talhões, tabelas, sequências, registros recentes, máquinas, operadores e tanques desta conta.
+            A agenda de hoje e amanhã, sangradores, talhões, tarefas e tabelas são baixados automaticamente. Use este botão para atualizar os dados e baixar também os dados de frota.
           </p>
         </div>
         <button

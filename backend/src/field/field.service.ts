@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { toZonedTime } from 'date-fns-tz';
+import { formatInTimeZone } from 'date-fns-tz';
 import { format } from 'date-fns';
 import { PrismaService } from '../prisma/prisma.service';
 import { CompanyAccess } from '../common/company-access';
@@ -281,6 +281,7 @@ export class FieldService {
     // propriedade. Sem strict, mantém o comportamento leve de sempre (usado
     // pra carimbar localização ao concluir uma tarefa da agenda).
     strict?: boolean;
+    recordedAt?: string;
   }) {
     if (!dto?.companyId) throw new NotFoundException('companyId obrigatório');
     await this.access.ensureCompany(userId, dto.companyId);
@@ -327,13 +328,17 @@ export class FieldService {
     if (dto.accuracyM != null) parts.push(`±${Math.round(Number(dto.accuracyM))}m`);
     if (dto.notes) parts.push(dto.notes);
 
-    const now = getNow();
+    const now = dto.recordedAt == null ? getNow() : new Date(dto.recordedAt);
+    if (!Number.isFinite(now.getTime()) || now.getTime() > Date.now() + 5 * 60_000 ||
+        (dto.recordedAt != null && (typeof dto.recordedAt !== 'string' || now.toISOString() !== dto.recordedAt))) {
+      throw new BadRequestException('Horário de check-in inválido');
+    }
     const occ = await this.prisma.occurrence.create({
       data: {
         companyId: dto.companyId,
         farmId: dto.farmId ?? null,
         plotId: dto.plotId ?? null,
-        date: now,
+        date: parseInputDate(formatInTimeZone(now, TIMEZONE, 'yyyy-MM-dd')),
         type: 'checkin',
         severity: 'baixa',
         status: 'resolvida',
@@ -366,7 +371,7 @@ export class FieldService {
     if (dto.taskId) {
       await this.prisma.scheduledTask.updateMany({
         where: { id: dto.taskId, companyId: dto.companyId },
-        data: { status: 'concluida', completedAt: getNow(), updatedById: userId, version: { increment: 1 } },
+        data: { status: 'concluida', completedAt: now, updatedById: userId, version: { increment: 1 } },
       }).catch(() => undefined);
     }
     return occ;
@@ -658,7 +663,7 @@ export class FieldService {
       status: d.status,
     });
     for (const o of occ) events.push({
-      id: `occ-${o.id}`, kind: 'ocorrencia', date: civilDateToIso(o.date),
+      id: `occ-${o.id}`, kind: 'ocorrencia', date: o.type === 'checkin' && o.resolvedAt ? o.resolvedAt.toISOString() : civilDateToIso(o.date),
       title: (() => {
         const rainfall = /Milímetros de chuva:\s*([\d.,]+)\s*mm/i.exec(o.description ?? '')?.[1];
         return o.type === 'clima' && rainfall && !/\bmm\b/i.test(o.title) ? `Chuva ${rainfall} mm` : o.title;

@@ -1,5 +1,5 @@
 /* Vertex Agro — Service Worker (offline-capable) */
-const VERSION = "v15";
+const VERSION = "v16";
 const SHELL = `vertex-shell-${VERSION}`;
 const ASSETS = `vertex-assets-${VERSION}`;
 
@@ -37,7 +37,7 @@ self.addEventListener("install", (event) => {
       throw new Error(`Failed to precache critical offline assets: ${failedCriticalAssets.join(", ")}`);
     }
 
-    await Promise.all([cache.add("/campo"), cache.add("/auth")]);
+    await Promise.all(["/campo", "/auth", "/campo/agenda", "/campo/sangria"].map(url => cache.add(url)));
     await Promise.allSettled(SHELL_URLS.filter((url) => url !== "/campo" && url !== "/auth").map((url) => cache.add(url)));
     self.skipWaiting();
   })());

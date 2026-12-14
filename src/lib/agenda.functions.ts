@@ -1,4 +1,7 @@
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest, offlineUserId } from "@/lib/api";
+import { listOutbox } from "@/lib/offline/queue";
+import { idbGet, idbPut } from "@/lib/offline/idb";
+import { getLocalIsoDate } from "@/lib/date-utils";
 
 export const TASK_CATEGORIES = [
   { value: "sangria", label: "Sangria" },
@@ -108,7 +111,49 @@ export type TaskInput = {
   meta?: Record<string, any>;
 };
 
-export function listTasks(companyId: string, opts: { farmId?: string; teamId?: string; status?: string; from?: string; to?: string } = {}) {
+type FieldAgenda = { key: string; from: string; to: string; tasks: ScheduledTask[] };
+
+export async function prepareAgenda(companyId: string, from: string, to: string) {
+  const key = fieldAgendaKey(companyId);
+  // O servidor interpreta datas sem hora como meio-dia. Inclua os dois dias inteiros.
+  const tasks = await fetchTasks(companyId, {
+    from: from + "T00:00:00-03:00", to: to + "T23:59:59.999-03:00",
+  });
+  if (tasks.length >= 500) throw new Error("Agenda atingiu o limite de 500 tarefas");
+  const snapshot: FieldAgenda = { key, from, to, tasks };
+  await idbPut("cache", snapshot);
+}
+
+function fieldAgendaKey(companyId: string) {
+  const user = offlineUserId();
+  if (!user) throw new Error("Sessão indisponível");
+  return "field:agenda:" + user + ":" + companyId;
+}
+
+export async function listTasks(companyId: string, opts: Parameters<typeof fetchTasks>[1] = {}) {
+  try {
+    return await fetchTasks(companyId, opts);
+  } catch (error) {
+    if (error instanceof ApiError && error.status < 500) throw error;
+    const saved = await idbGet<FieldAgenda>("cache", fieldAgendaKey(companyId));
+    if (!saved || (opts.from && opts.from > saved.to) || (opts.to && opts.to < saved.from)) throw error;
+    const completed = new Set((await listOutbox()).flatMap(item => {
+      if (item.permanentlyFailed) return [];
+      if (item.path === "/field/checkin" && item.body?.taskId) return [item.body.taskId];
+      if (item.path.startsWith("/scheduled-tasks/") && item.body?.status === "concluida") return [item.path.split("/")[2]];
+      return [];
+    }));
+    return saved.tasks.map(task => completed.has(task.id) ? { ...task, status: "concluida" } : task).filter(task => {
+      const day = getLocalIsoDate(new Date(task.scheduledAt));
+      return (!opts.from || day >= opts.from) && (!opts.to || day <= opts.to)
+        && (!opts.farmId || task.farmId === opts.farmId)
+        && (!opts.teamId || task.teamId === opts.teamId)
+        && (!opts.status || task.status === opts.status);
+    });
+  }
+}
+
+function fetchTasks(companyId: string, opts: { farmId?: string; teamId?: string; status?: string; from?: string; to?: string } = {}) {
   const qs = new URLSearchParams({ companyId });
   Object.entries(opts).forEach(([k, v]) => v && qs.set(k, v));
   return apiRequest<ScheduledTask[]>(`/scheduled-tasks?${qs.toString()}`);

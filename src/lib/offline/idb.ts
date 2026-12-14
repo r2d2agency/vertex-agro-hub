@@ -44,7 +44,8 @@ async function tx<T>(store: Store, mode: IDBTransactionMode, fn: (s: IDBObjectSt
     const s = t.objectStore(store);
     const req = fn(s);
     if (req instanceof IDBRequest) {
-      req.onsuccess = () => resolve(req.result as T);
+      t.oncomplete = () => resolve(req.result as T);
+      t.onabort = () => reject(t.error ?? new Error("Gravação local cancelada"));
       req.onerror = () => reject(req.error);
     } else {
       (req as Promise<T>).then(resolve, reject);

@@ -9,6 +9,10 @@ export function installOfflineAutoFlush() {
   installed = true;
   const onOnline = () => { flushOutbox().catch(() => {}); };
   window.addEventListener("online", onOnline);
+  // Redes rurais podem voltar a responder sem disparar outro evento online.
+  window.setInterval(() => {
+    if (navigator.onLine && !document.hidden) onOnline();
+  }, 60_000);
   // Tentativa inicial após 2s
   setTimeout(() => { if (navigator.onLine) flushOutbox().catch(() => {}); }, 2000);
 }

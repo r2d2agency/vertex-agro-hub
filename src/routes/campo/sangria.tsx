@@ -5,7 +5,7 @@ import {
   getFieldMe, submitTapping, submitTappingUpdate, listFieldTappers, listFieldTapperPlots,
   type FieldMe, type FieldTapper, type FieldTapperPlot,
 } from "@/lib/field.functions";
-import { getTapperRotation, upsertTapperRotation, type TapperRotationState } from "@/lib/tappers.functions";
+import { followingTable, getTapperRotation, upsertTapperRotation, type TapperRotationState } from "@/lib/tappers.functions";
 import { listTappingRecords, listTappingSummary, type TappingRecord, type TappingSummary } from "@/lib/sangrias.functions";
 import { TASK_EXTENTS, END_PERIODS, listTappingTasks, isPartialTask, type TappingTask, taskColorClass } from "@/lib/sangrias.functions";
 import { uploadFile } from "@/lib/api";
@@ -97,6 +97,8 @@ function SangriaPage() {
   const tables = useMemo(() => plot?.tables ?? [], [plot]);
   // A sequência é por talhão: a tabela sugerida sempre está entre as tabelas
   // do talhão escolhido.
+  const nextTableId = rotation?.suggestedTableId && followingTable(rotation, rotation.suggestedTableId);
+  const tomorrowTable = tables.find(t => t.tappingTableId === nextTableId);
   const expectedTable = rotation?.suggestedTableId ? tables.find((t) => t.tappingTableId === rotation.suggestedTableId) : undefined;
   // Todos os combos da letra selecionada (pode haver vários talhões).
   const selectedCombos = useMemo(() => combos.filter((c) => c.table.tappingTableId === tappingTableId || (tappingTableId && c.table.name === combos.find((x) => x.table.tappingTableId === tappingTableId)?.table.name)), [combos, tappingTableId]);
@@ -340,7 +342,7 @@ function SangriaPage() {
         }
         setSavedRecord(result.data);
       } else {
-        const result = await submitTapping(payload);
+        const result = await submitTapping(payload, tapper.id);
         if (result.queued) {
           setEditingId(null);
           setAllowDuplicate(false);
@@ -457,10 +459,13 @@ function SangriaPage() {
         {plotId && rotation && !rotation.needsReset && rotation.suggestedTableId && (
           <div className="flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">
             <Repeat className="h-4 w-4 text-primary" />
-            <span className="text-muted-foreground">Sequência de hoje:</span>
+            <div>
+            <span className="text-muted-foreground">Próxima tabela </span>
             <span className="font-semibold text-foreground">
-              {tables.find((t) => t.tappingTableId === rotation.suggestedTableId)?.name ?? "Tabela"}
+              {expectedTable?.name ?? "Tabela"}
             </span>
+            {tomorrowTable && <p className="text-xs text-muted-foreground">Previsão para amanhã se concluir esta tabela hoje · {tomorrowTable.name}</p>}
+            </div>
           </div>
         )}
         {plotId && rotation?.needsReset && (

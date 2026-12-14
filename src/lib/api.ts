@@ -49,6 +49,20 @@ export function getAccessToken() {
   return window.localStorage.getItem(ACCESS_TOKEN_KEY);
 }
 
+// Identificador local para separar contas. A autorização continua no servidor.
+export function offlineUserId(): string | null {
+  try {
+    const part = getAccessToken()?.split(".")[1];
+    if (!part) return null;
+    const { sub } = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof sub === "string" && sub ? sub : null;
+  } catch { return null; }
+}
+
+export function checkinKey() {
+  return "vertex.field.checkin.v2:" + offlineUserId();
+}
+
 function getRefreshToken() {
   if (!canUseStorage()) return null;
   return window.localStorage.getItem(REFRESH_TOKEN_KEY);
@@ -67,6 +81,7 @@ export function setAuthTokens(tokens: AuthTokens) {
 
 export function clearAuthTokens() {
   if (!canUseStorage()) return;
+  window.localStorage.removeItem(checkinKey());
   window.localStorage.removeItem(ACCESS_TOKEN_KEY);
   window.localStorage.removeItem(REFRESH_TOKEN_KEY);
   window.dispatchEvent(new Event("vertex-auth-change"));
@@ -98,10 +113,12 @@ async function doRefreshAccessToken() {
   const response = await fetch(`${apiBase}/auth/refresh`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(12000),
     body: JSON.stringify({ refresh_token }),
   });
 
   if (!response.ok) {
+    if (![400, 401, 403].includes(response.status)) throw new ApiError("Falha temporária ao renovar sessão", response.status);
     clearAuthTokens();
     return false;
   }
@@ -146,7 +163,10 @@ export async function apiRequest<T>(
 
   const apiBase = ensureApiUrl();
   const normalizedPath = path.startsWith('/api/') ? path.replace('/api/', '/') : (path.startsWith('/') ? path : `/${path}`);
+  const fieldRead = !body && /^\/(field\/|scheduled-tasks|tappers\/rotation|tapping-)/.test(normalizedPath);
+  if (fieldRead && typeof navigator !== "undefined" && !navigator.onLine) throw new TypeError("Sem conexão");
   const response = await fetch(`${apiBase}${normalizedPath}`, {
+    ...(fieldRead ? { signal: AbortSignal.timeout(12000) } : {}),
     ...init,
     headers: requestHeaders,
     body,

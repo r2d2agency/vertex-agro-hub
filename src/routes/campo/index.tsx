@@ -1,3 +1,4 @@
+import { checkinKey } from "@/lib/api";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, ChevronRight, AlertTriangle, ShieldCheck, PlusCircle } from "lucide-react";
@@ -38,8 +39,7 @@ function FieldHome() {
   const [checkinCoords, setCheckinCoords] = useState<Coords | null>(null);
 
   useEffect(() => {
-    const CHECKIN_KEY = "vertex.field.checkin.v1";
-    const raw = sessionStorage.getItem(CHECKIN_KEY);
+    const raw = localStorage.getItem(checkinKey());
     if (raw) {
       const stamp = JSON.parse(raw);
       if (Date.now() - stamp.at < 12 * 60 * 60 * 1000) {
@@ -69,7 +69,7 @@ function FieldHome() {
         const cids = m.isAdmin ? (m.companies || []).map((c) => c.id) : Array.from(new Set((m.assignments || []).map((a) => a.farm.companyId)));
         const all: ScheduledTask[] = [];
         for (const cid of cids) {
-          try { all.push(...(await listTasks(cid, { from: today, to: in7 }))); } catch { /* ignore */ }
+          try { all.push(...(await listTasks(cid, { from: today, to: in7 }))); } catch { toast.error("Agenda indisponível. Atualize os dados com internet."); }
         }
         setTasks(all.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)));
 
@@ -80,7 +80,7 @@ function FieldHome() {
 
   const stats = useMemo(() => {
     const today = getLocalIsoDate();
-    const todays = tasks.filter((t) => t.scheduledAt.slice(0, 10) === today);
+    const todays = tasks.filter((t) => getLocalIsoDate(new Date(t.scheduledAt)) === today);
     const now = Date.now();
     return {
       total: todays.length,

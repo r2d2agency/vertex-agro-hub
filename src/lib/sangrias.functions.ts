@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest, offlineUserId } from "@/lib/api";
 import { idbGet, idbGetAll, idbPut } from "@/lib/offline/idb";
 
 export type TappingTask = {
@@ -50,13 +50,14 @@ export function upsertTappingDailyAllocation(input: { companyId: string; farmId:
   return apiRequest(`/tapping-daily-allocations`, { method: "POST", body: JSON.stringify(input) });
 }
 
-export async function listTappingTasks(companyId: string) {
-  const key = "tapping-tasks:" + companyId;
+export async function listTappingTasks(companyId: string, fresh = false) {
+  const key = "tapping-tasks:" + offlineUserId() + ":" + companyId;
   try {
     const data = await apiRequest<TappingTask[]>(`/field/tapping-tasks?companyId=${encodeURIComponent(companyId)}`);
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {
+    if (fresh || (e instanceof ApiError && e.status < 500)) throw e;
     const cached = await idbGet<{ key: string; data: TappingTask[] }>("cache", key);
     if (cached && cached.data) return cached.data;
     throw e;
@@ -99,15 +100,16 @@ export type TappingSummary = {
   tappers: TappingSummaryTapper[];
 };
 
-export function listTappingSummary(input: { companyId: string; farmId?: string; plotId?: string; tapperId?: string; from?: string; to?: string }) {
+export function listTappingSummary(input: { companyId: string; farmId?: string; plotId?: string; tapperId?: string; from?: string; to?: string }, fresh = false) {
   const qs = new URLSearchParams(Object.entries(input).filter(([, value]) => value != null) as [string, string][]);
-  const key = `tapping-summary:${qs.toString()}`;
+  const key = `tapping-summary:${offlineUserId()}:${qs.toString()}`;
   return apiRequest<TappingSummary[]>(`/tapping-summary?${qs.toString()}`)
     .then(async (data) => {
       await idbPut("cache", { key, data, at: Date.now() });
       return data;
     })
     .catch(async (error) => {
+      if (fresh || (error instanceof ApiError && error.status < 500)) throw error;
       const cached = await idbGet<{ key: string; data: TappingSummary[] }>("cache", key);
       if (cached) return cached.data;
       throw error;
@@ -193,6 +195,7 @@ export type TappingCorrection = {
 export async function listTappingRecords(
   companyId: string,
   opts: { farmId?: string; plotId?: string; from?: string; to?: string } = {},
+  fresh = false,
 ) {
   const filterRecords = (records: TappingRecord[]) => records.filter((record) => {
     if (opts.farmId && record.farmId !== opts.farmId) return false;
@@ -204,19 +207,21 @@ export async function listTappingRecords(
   });
   const qs = new URLSearchParams({ companyId });
   Object.entries(opts).forEach(([k, v]) => v && qs.set(k, v));
-  const key = `tapping-records:${qs.toString()}`;
+  const prefix = `tapping-records:${offlineUserId()}:`;
+  const key = prefix + qs.toString();
   try {
     const data = await apiRequest<TappingRecord[]>(`/tapping-records?${qs.toString()}`);
     const filtered = filterRecords(data);
     await idbPut("cache", { key, data: filtered, at: Date.now() });
     return filtered;
   } catch (error) {
+    if (fresh || (error instanceof ApiError && error.status < 500)) throw error;
     const cached = await idbGet<{ key: string; data: TappingRecord[] }>("cache", key);
     if (cached) return filterRecords(cached.data);
     const recordsCache = (await idbGetAll<{ key: string; data: TappingRecord[] }>("cache"))
-      .filter((entry) => entry.key.startsWith("tapping-records:"));
+      .filter((entry) => entry.key.startsWith(prefix));
     for (const entry of recordsCache) {
-      const cachedQuery = new URLSearchParams(entry.key.slice("tapping-records:".length));
+      const cachedQuery = new URLSearchParams(entry.key.slice(prefix.length));
       if (cachedQuery.get("companyId") !== companyId) continue;
       if (opts.farmId && cachedQuery.get("farmId") && cachedQuery.get("farmId") !== opts.farmId) continue;
       if (!opts.farmId && cachedQuery.has("farmId")) continue;
