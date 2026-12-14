@@ -79,11 +79,17 @@ with sync_playwright() as pw:
         p.on("pageerror", lambda e: print("error", str(e)[:130]))
         return p
 
+    data["/auth/login"] = {
+        "access_token": "x.eyJzdWIiOiJ1In0.x",
+        "refresh_token": "local-test",
+    }
+    data["/auth/me"] = me["user"]
     p = page()
-    p.goto(url + "/auth", wait_until="domcontentloaded")
-    p.evaluate(
-        """() => {localStorage.setItem('vertex_access_token','x.eyJzdWIiOiJ1In0.x');localStorage.setItem('vertex_refresh_token','local-test')}"""
-    )
+    p.goto(url + "/auth")
+    p.locator("input[name=email]").fill("teste@example.invalid")
+    p.locator("input[name=password]").fill("test-password")
+    p.locator("button[type=submit]").click()
+    p.wait_for_url("**/dashboard")
     p.goto(url + "/campo", wait_until="domcontentloaded")
     try:
         p.get_by_text("Pronto para trabalhar offline", exact=False).first.wait_for(
@@ -92,7 +98,21 @@ with sync_playwright() as pw:
         print("PREPARED")
         p.close()
         c.unroute("**/api/**", api)
+        # O navegador também pode indicar conexão quando a API está fora.
+        c.route("**/api/**", lambda route: route.abort())
+        p = page()
+        p.goto(url + "/auth", wait_until="domcontentloaded")
+        p.get_by_text("Fazer check-in", exact=True).wait_for()
+        p.close()
+        c.unroute("**/api/**")
+        print("UNREACHABLE API OK")
         c.set_offline(True)
+        for path in ["/", "/dashboard", "/campo", "/auth?_v=retry"]:
+            p = page()
+            p.goto(url + path, wait_until="domcontentloaded")
+            p.get_by_text("Fazer check-in", exact=True).wait_for()
+            p.close()
+        print("OFFLINE ENTRY OK")
         p = page()
         p.goto(url + "/auth", wait_until="domcontentloaded")
         p.get_by_text("Fazer check-in", exact=True).click()

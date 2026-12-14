@@ -5,7 +5,8 @@ import { getFieldMe } from "@/lib/field.functions";
 // senha obrigatória concluída): senha temporária pendente > papel > painel.
 export async function routeAfterAuth(navigate: ReturnType<typeof useNavigate>) {
   try {
-    const me = await getFieldMe();
+    // Uma resposta local não comprova que o painel online está acessível.
+    const me = await getFieldMe(true);
     if (me.user.mustChangePassword) {
       navigate({ to: "/definir-senha", replace: true });
       return;

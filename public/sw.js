@@ -1,10 +1,10 @@
 /* Vertex Agro — Service Worker (offline-capable) */
-const VERSION = "v16";
+const VERSION = "v17";
 const SHELL = `vertex-shell-${VERSION}`;
 const ASSETS = `vertex-assets-${VERSION}`;
 
 const SHELL_URLS = [
-  "/", "/campo", "/auth", "/campo/sangria", "/campo/producao", "/campo/ocorrencia",
+  "/campo", "/auth", "/campo/sangria", "/campo/producao", "/campo/ocorrencia",
   "/campo/avaliacao", "/campo/consultor", "/campo/mais", "/campo/sincronizacao",
   "/campo/chuva", "/campo/abastecimento", "/campo/operacao-maquina", "/campo/checklist",
   "/campo/estimulacao", "/campo/agenda",
@@ -77,53 +77,29 @@ self.addEventListener("fetch", (event) => {
   if (req.mode === "navigate" || (req.headers.get("accept") || "").includes("text/html")) {
     event.respondWith((async () => {
       const cache = await caches.open(SHELL);
-      let cached = await cache.match(req);
-      if (!cached) cached = await cache.match(req.url);
-      if (!cached && (url.pathname === "/" || url.pathname.startsWith("/campo"))) cached = await cache.match("/campo");
-      if (!cached && url.pathname === "/auth") cached = await cache.match("/auth");
-
-      if (cached) {
-        if (self.navigator.onLine) {
-          event.waitUntil(fetch(req).then(async (res) => {
-            if (res.ok) {
-              await cache.put(req.url, res.clone());
-            } else if (url.pathname === "/" && res.status === 404) {
-              await cache.put(req.url, cached.clone());
-            }
-          }).catch(() => undefined));
-        }
-        return cached;
-      }
-
-      try {
-        const res = await fetch(req);
-        if (res.ok) {
-          await cache.put(req.url, res.clone());
-          return res;
-        }
-        if (res.status < 500 && !(url.pathname === "/" && res.status === 404)) return res;
-      } catch (e) {
-        // Continue to the app-shell fallback when the network is unavailable.
-      }
-
-      cached = await cache.match(req);
-      if (!cached) cached = await cache.match(req.url);
-      if (!cached && (url.pathname === "/" || url.pathname.startsWith("/campo"))) cached = await cache.match("/campo");
-      if (!cached && url.pathname === "/auth") cached = await cache.match("/auth");
-      if (!cached) cached = await cache.match("/");
-      if (!cached) {
-        const keys = await caches.keys();
-        for (const k of keys) {
-          if (!k.startsWith("vertex-")) continue;
-          const c = await caches.open(k);
-          let m = await c.match(req);
-          if (!m && (url.pathname === "/" || url.pathname.startsWith("/campo"))) m = await c.match("/campo");
-          if (!m && url.pathname === "/auth") m = await c.match("/auth");
-          if (!m) m = await c.match("/") || await c.match(req.url);
-          if (m) { cached = m; break; }
+      // A raiz do servidor responde com 307. Reproduza o redirecionamento
+      // sem guardar a resposta já redirecionada como documento de navegação.
+      const path = url.pathname;
+      const field = () => Response.redirect(new URL("/campo", url.origin).href, 302);
+      if (path === "/") return field();
+      const isField = path === "/campo" || path.startsWith("/campo/");
+      const isLogin = path === "/auth";
+      const cached = await cache.match(path);
+      if (cached && !cached.redirected && !url.searchParams.has("_v")) return cached;
+      if (self.navigator.onLine) {
+        try {
+          const response = await fetch(req);
+          if (response.status < 500) return response;
+        } catch {
+          // Pode haver sinal de rede sem acesso ao servidor.
         }
       }
-      if (cached) return cached;
+      if (cached && !cached.redirected) return cached;
+      if (!isField && !isLogin) return field();
+      if (isField && path !== "/campo") {
+        const shell = await cache.match("/campo");
+        if (shell) return shell;
+      }
       return new Response("<!doctype html><meta charset=utf-8><title>Offline</title><body style=\"font-family:system-ui;padding:2rem;text-align:center\"><h1>Sem conexão</h1><p>Abra o app uma vez conectado para salvar os arquivos offline.</p></body>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
     })());
   }

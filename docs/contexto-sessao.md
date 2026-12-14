@@ -186,3 +186,9 @@
 - API — `backend/src/field` aceita o instante original do check-in, grava o dia civil de Brasília em Occurrence.date e o instante em resolvedAt. GPS e raio continuam sujeitos às regras da empresa. Sem mudança de schema.
 - Validação — Builds do frontend e backend, TypeScript, proxy /api/health, cinco testes em `node --test scripts/test-field-checkin.cjs` após build do backend e teste de produção em `python scripts/test-field-offline.py` com Chromium, Playwright, GPS e API simulados. Para reproduzir, usar VITE_API_URL=/api no build e servir com node server.mjs na porta 8080.
 - Pendente — Publicar backend e frontend e validar em telefone real com conta de campo. Antes de sair da cobertura, abrir online e aguardar a confirmação de disponibilidade. O primeiro acesso requer internet.
+
+## 2026-12-14 — Reabertura sem internet
+
+- Conferido em vertex.gleego.com.br o service worker v16 e a mensagem de preparo. No Chromium local, a versão anterior falhou em / e /dashboard sem rede e voltou ao login em /auth com navegador online e API inacessível. Em /auth com rede totalmente desligada e sessão salva, o teste anterior passou.
+- Ajustes em public/sw.js, vite.config.ts, src/lib/app-update.ts, route-after-auth.ts e rotas de autenticação. O navegador conserva a versão anterior até instalar a próxima e encaminha para /campo quando a API do painel está inacessível. O primeiro login ainda exige internet.
+- Build, TypeScript e scripts/test-field-offline.py passaram com login simulado, falha de conexão e diferentes rotas. Teste adicional com perfil persistente do Chromium fechado e reaberto offline em /auth chegou ao check-in. Pendente publicar a correção do frontend e confirmar no aparelho do usuário.

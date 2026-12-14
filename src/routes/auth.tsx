@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { hasAuthTokens, login } from "@/lib/api";
+import { useOnlineStatus } from "@/lib/offline/network";
 import { routeAfterAuth } from "@/lib/route-after-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
+  const online = useOnlineStatus();
   const [loading, setLoading] = useState(false);
   const [showPw, setShowPw] = useState(false);
 
@@ -38,6 +40,11 @@ function AuthPage() {
 
   async function handleSignIn(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!online) {
+      if (hasAuthTokens()) return navigate({ to: "/campo", replace: true });
+      toast.error("Conecte-se para entrar pela primeira vez neste aparelho.");
+      return;
+    }
     setLoading(true);
     const fd = new FormData(e.currentTarget);
     try {
@@ -63,7 +70,7 @@ function AuthPage() {
           <div className="mb-10 flex flex-col items-center">
             <img src={vertexLogo} alt="Vertex Agro" className="h-auto w-56 object-contain" />
             <h1 className="mt-2 text-lg font-semibold text-foreground">Login no sistema</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Acesse sua conta para continuar</p>
+            <p className="mt-1 text-sm text-muted-foreground">{online ? "Acesse sua conta para continuar" : "Sem internet. Para entrar sem sinal, é preciso ter uma sessão salva neste aparelho."}</p>
           </div>
 
           <form onSubmit={handleSignIn} className="space-y-4">
@@ -89,7 +96,7 @@ function AuthPage() {
               <Link to="/reset-password" className="text-primary hover:underline">Esqueci minha senha</Link>
             </div>
 
-            <Button type="submit" className="h-12 w-full rounded-xl text-base font-semibold" disabled={loading}>
+            <Button type="submit" className="h-12 w-full rounded-xl text-base font-semibold" disabled={loading || !online}>
               {loading ? "Entrando..." : "Entrar"}
             </Button>
           </form>
@@ -99,7 +106,7 @@ function AuthPage() {
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-border/60 bg-card/40 py-3 text-sm text-muted-foreground backdrop-blur transition hover:text-foreground"
             onClick={async () => {
               if (!hasAuthTokens()) { toast.error("Sem sessão salva", { description: "Conecte-se à internet ao menos uma vez para entrar offline." }); return; }
-              try { await routeAfterAuth(navigate); toast.success("Modo offline ativo"); }
+              try { await navigate({ to: "/campo", replace: true }); }
               catch (e) { toast.error("Não foi possível carregar dados locais", { description: e instanceof Error ? e.message : String(e) }); }
             }}
           >

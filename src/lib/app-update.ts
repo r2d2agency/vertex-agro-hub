@@ -26,23 +26,16 @@ export async function checkForUpdate(): Promise<boolean> {
   return !!remote && remote !== APP_VERSION;
 }
 
-// Limpa o cache do service worker e recarrega — não deixa o usuário
-// precisar saber fazer isso manualmente.
+// A versão anterior precisa continuar disponível se a rede cair durante a atualização.
 export async function applyUpdate() {
   if (typeof window === "undefined") return;
   try {
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
-      reg?.active?.postMessage({ type: "PURGE" });
-      reg?.waiting?.postMessage({ type: "SKIP_WAITING" });
       await reg?.update().catch(() => undefined);
     }
-    if ("caches" in window) {
-      const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k.startsWith("vertex-")).map((k) => caches.delete(k)));
-    }
   } catch {
-    // segue pro reload mesmo se a limpeza falhar
+    // O reload também tenta obter a nova versão
   } finally {
     // location.reload(true) é ignorado em alguns navegadores modernos; o
     // replace + bust garante que o fetch do HTML não use cache residual.
