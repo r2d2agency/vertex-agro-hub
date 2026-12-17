@@ -1,5 +1,6 @@
 import { ApiError, apiRequest, offlineUserId } from "@/lib/api";
 import { idbGet, idbGetAll, idbPut } from "@/lib/offline/idb";
+import { quickIfCached } from "@/lib/offline/cached-request";
 
 export type TappingTask = {
   id: string;
@@ -53,7 +54,7 @@ export function upsertTappingDailyAllocation(input: { companyId: string; farmId:
 export async function listTappingTasks(companyId: string, fresh = false) {
   const key = "tapping-tasks:" + offlineUserId() + ":" + companyId;
   try {
-    const data = await apiRequest<TappingTask[]>(`/field/tapping-tasks?companyId=${encodeURIComponent(companyId)}`);
+    const data = await apiRequest<TappingTask[]>(`/field/tapping-tasks?companyId=${encodeURIComponent(companyId)}`, await quickIfCached(key, fresh));
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {
@@ -103,7 +104,8 @@ export type TappingSummary = {
 export function listTappingSummary(input: { companyId: string; farmId?: string; plotId?: string; tapperId?: string; from?: string; to?: string }, fresh = false) {
   const qs = new URLSearchParams(Object.entries(input).filter(([, value]) => value != null) as [string, string][]);
   const key = `tapping-summary:${offlineUserId()}:${qs.toString()}`;
-  return apiRequest<TappingSummary[]>(`/tapping-summary?${qs.toString()}`)
+  return quickIfCached(key, fresh)
+    .then((options) => apiRequest<TappingSummary[]>(`/tapping-summary?${qs.toString()}`, options))
     .then(async (data) => {
       await idbPut("cache", { key, data, at: Date.now() });
       return data;
@@ -209,13 +211,8 @@ export async function listTappingRecords(
   Object.entries(opts).forEach(([k, v]) => v && qs.set(k, v));
   const prefix = `tapping-records:${offlineUserId()}:`;
   const key = prefix + qs.toString();
-  try {
-    const data = await apiRequest<TappingRecord[]>(`/tapping-records?${qs.toString()}`);
-    const filtered = filterRecords(data);
-    await idbPut("cache", { key, data: filtered, at: Date.now() });
-    return filtered;
-  } catch (error) {
-    if (fresh || (error instanceof ApiError && error.status < 500)) throw error;
+  // Serve a mesma consulta ou um período maior já baixado.
+  const findCached = async () => {
     const cached = await idbGet<{ key: string; data: TappingRecord[] }>("cache", key);
     if (cached) return filterRecords(cached.data);
     const recordsCache = (await idbGetAll<{ key: string; data: TappingRecord[] }>("cache"))
@@ -235,6 +232,18 @@ export async function listTappingRecords(
       if (!opts.to && cachedTo) continue;
       return filterRecords(entry.data);
     }
+    return undefined;
+  };
+  try {
+    const quick = !fresh && Boolean(await findCached().catch(() => undefined));
+    const data = await apiRequest<TappingRecord[]>(`/tapping-records?${qs.toString()}`, { quick });
+    const filtered = filterRecords(data);
+    await idbPut("cache", { key, data: filtered, at: Date.now() });
+    return filtered;
+  } catch (error) {
+    if (fresh || (error instanceof ApiError && error.status < 500)) throw error;
+    const cached = await findCached();
+    if (cached) return cached;
     throw error;
   }
 }

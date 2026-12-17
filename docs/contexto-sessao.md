@@ -8,6 +8,15 @@
 - **Estado:** Cadastro de concentrações implementado, ainda não commitado. Type-check do frontend sem erros nos arquivos alterados; schema Prisma validado; backend sem type-check local (node_modules do backend incompleto).
 - **Branch:** claude/sistema-ajustes-2b57b6
 
+## Offline com sinal fraco (2026-12-17)
+- **Relato:** monitor abre o app em casa e, na roça, o offline não funciona. Tela/mensagem exata e modelo do celular não informados.
+- **Produção em 2026-12-17:** SW `v17-c783270807d4206f` (build de 14/12) está no ar; os 243 arquivos offline baixam sem erro.
+- **Reproduzido no Chrome com API fictícia:** sem rede, a v17 abre em 1–3 s. Com o aparelho "conectado" mas sem resposta, cada consulta esperava 12 s em sequência: 49 s para abrir, 74 s na sangria, e `/campo?_v=` não abria em 45 s.
+- **Correção:** `apiRequest({ quick })` espera 4 s quando há cópia salva e, após uma falha, lê direto do aparelho por 45 s (`isNetworkWeak`); gravações vão direto para a fila nesse período; foto tem limite de 60 s; página `_v` tem limite de 5 s no SW; `applyUpdate` só recarrega com a versão nova instalada (retorna false caso contrário); SW mantém os arquivos da versão anterior; falha de atualização não apaga o preparo válido do dia (aviso "Pronto… dados das HH:MM"); reinstala o SW se a primeira instalação falhou; pede armazenamento persistente.
+- **Depois da correção:** abrir 5,0 s, sangria 5,9 s, `_v` 9,9 s; sangria salva na fila em 0,1 s e enviada uma vez quando o sinal volta.
+- **Não verificado:** celular real, iPhone, `scripts/test-field-offline.py` (texto do passo PARTIAL ajustado, não executado aqui).
+- **Limites conhecidos:** foto não entra na fila offline (registro é salvo sem ela); deduplicação de reenvio no backend fica em memória e se perde ao reiniciar.
+
 ## Lógica / Domínio
 ### Talhões
 - **Tabelas envolvidas:** fazendas, talhões, tabelas (subdivisão A–E de cada talhão), sangradores/alocação, registros de sangria.

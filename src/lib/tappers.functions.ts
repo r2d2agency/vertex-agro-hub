@@ -1,5 +1,6 @@
 import { ApiError, apiRequest, offlineUserId } from "@/lib/api";
 import { idbGet, idbPut } from "@/lib/offline/idb";
+import { quickIfCached } from "@/lib/offline/cached-request";
 import { enqueueMutation, listOutbox } from "@/lib/offline/queue";
 
 export type Tapper = {
@@ -325,7 +326,7 @@ export async function getTapperRotation(companyId: string, tapperKey: string, pl
   if (plotId) qs.set("plotId", plotId);
   const key = "tapper-rotation:" + offlineUserId() + ":" + companyId + ":" + tapperKey + ":" + (plotId || "");
   try {
-    const data = await apiRequest<TapperRotationState>(`/tappers/rotation?${qs.toString()}`);
+    const data = await apiRequest<TapperRotationState>(`/tappers/rotation?${qs.toString()}`, await quickIfCached(key, fresh));
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {

@@ -1,6 +1,7 @@
 import { ApiError, apiRequest, offlineUserId } from "@/lib/api";
 import { listOutbox } from "@/lib/offline/queue";
 import { idbGet, idbPut } from "@/lib/offline/idb";
+import { quickIfCached } from "@/lib/offline/cached-request";
 import { getLocalIsoDate } from "@/lib/date-utils";
 
 export const TASK_CATEGORIES = [
@@ -132,7 +133,8 @@ function fieldAgendaKey(companyId: string) {
 
 export async function listTasks(companyId: string, opts: Parameters<typeof fetchTasks>[1] = {}) {
   try {
-    return await fetchTasks(companyId, opts);
+    const { quick } = offlineUserId() ? await quickIfCached(fieldAgendaKey(companyId)) : { quick: false };
+    return await fetchTasks(companyId, opts, quick);
   } catch (error) {
     if (error instanceof ApiError && error.status < 500) throw error;
     const saved = await idbGet<FieldAgenda>("cache", fieldAgendaKey(companyId));
@@ -153,10 +155,10 @@ export async function listTasks(companyId: string, opts: Parameters<typeof fetch
   }
 }
 
-function fetchTasks(companyId: string, opts: { farmId?: string; teamId?: string; status?: string; from?: string; to?: string } = {}) {
+function fetchTasks(companyId: string, opts: { farmId?: string; teamId?: string; status?: string; from?: string; to?: string } = {}, quick = false) {
   const qs = new URLSearchParams({ companyId });
   Object.entries(opts).forEach(([k, v]) => v && qs.set(k, v));
-  return apiRequest<ScheduledTask[]>(`/scheduled-tasks?${qs.toString()}`);
+  return apiRequest<ScheduledTask[]>(`/scheduled-tasks?${qs.toString()}`, { quick });
 }
 export function createTask(companyId: string, v: TaskInput) {
   return apiRequest<ScheduledTask>("/scheduled-tasks", { method: "POST", body: JSON.stringify({ companyId, ...clean(v) }) });

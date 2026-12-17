@@ -167,7 +167,7 @@ with sync_playwright() as pw:
         print("UNSTABLE OK")
         c.route("**/api/field/tappers?*", lambda r: r.abort())
         p.reload(wait_until="domcontentloaded")
-        p.get_by_text("Download incompleto", exact=False).first.wait_for()
+        p.get_by_text("dados das", exact=False).first.wait_for()
         print("PARTIAL OK")
     except:
         print(p.url, p.locator("body").inner_text()[:550])

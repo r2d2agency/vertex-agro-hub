@@ -1,6 +1,6 @@
 import { prepareAgenda } from "@/lib/agenda.functions";
 import { offlineUserId } from "@/lib/api";
-import { idbDelete, idbPut } from "./idb";
+import { idbPut } from "./idb";
 import { getFieldMe, listFieldTapperPlots, listFieldTappers, listFieldTapperTables, listFieldTappingTables } from "@/lib/field.functions";
 import { listTappingRecords, listTappingSummary, listTappingTasks } from "@/lib/sangrias.functions";
 import { getTapperRotation } from "@/lib/tappers.functions";
@@ -41,9 +41,10 @@ export async function prepareFieldOfflineData(automatic = false) {
     throw new Error("Conecte-se à internet para baixar os dados de uso offline.");
   }
 
+  // Pede ao navegador para não apagar os dados quando faltar espaço no celular.
+  await navigator.storage?.persist?.().catch(() => false);
   const me = await getFieldMe(true);
   if (me.user.id !== offlineUserId() || me.user.mustChangePassword) throw new Error("Confira sua sessão");
-  await idbDelete("cache", readinessKey(me.user.id));
   const farms = [...new Map(me.assignments.map(({ farm }) => [farm.id, farm])).values()];
   if (!farms.length) throw new Error("Sem fazendas atribuídas");
   const companies = Array.from(new Set(farms.map((farm) => farm.companyId))).map((companyId) => ({

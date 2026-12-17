@@ -145,11 +145,26 @@ async function readError(response: Response) {
   }
 }
 
+// Na roça o celular costuma indicar "conectado" com um sinal que não carrega
+// nada. Depois de uma espera curta sem resposta, as consultas que já têm cópia
+// no aparelho deixam de aguardar a rede por um tempo, em vez de cada uma
+// gastar o próprio limite de espera.
+const QUICK_TIMEOUT_MS = 4000;
+const WEAK_NETWORK_MS = 45_000;
+let weakUntil = 0;
+
+export function isNetworkWeak() {
+  return (typeof navigator !== "undefined" && !navigator.onLine) || Date.now() < weakUntil;
+}
+
+if (typeof window !== "undefined") window.addEventListener("online", () => { weakUntil = 0; });
+
+// `quick`: a consulta tem cópia salva e pode cair nela sem esperar a rede.
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit & { auth?: boolean; retry?: boolean } = {},
+  options: RequestInit & { auth?: boolean; retry?: boolean; quick?: boolean } = {},
 ): Promise<T> {
-  const { auth = true, retry = true, headers, body, ...init } = options;
+  const { auth = true, retry = true, quick = false, headers, body, ...init } = options;
   const requestHeaders = new Headers(headers);
 
   if (body && !requestHeaders.has("Content-Type")) {
@@ -165,12 +180,21 @@ export async function apiRequest<T>(
   const normalizedPath = path.startsWith('/api/') ? path.replace('/api/', '/') : (path.startsWith('/') ? path : `/${path}`);
   const fieldRead = !body && /^\/(field\/|scheduled-tasks|tappers\/rotation|tapping-)/.test(normalizedPath);
   if (fieldRead && typeof navigator !== "undefined" && !navigator.onLine) throw new TypeError("Sem conexão");
-  const response = await fetch(`${apiBase}${normalizedPath}`, {
-    ...(fieldRead ? { signal: AbortSignal.timeout(12000) } : {}),
-    ...init,
-    headers: requestHeaders,
-    body,
-  });
+  if (quick && isNetworkWeak()) throw new TypeError("Sinal sem resposta");
+  const timeout = quick ? QUICK_TIMEOUT_MS : fieldRead ? 12000 : 0;
+  let response: Response;
+  try {
+    response = await fetch(`${apiBase}${normalizedPath}`, {
+      ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}),
+      ...init,
+      headers: requestHeaders,
+      body,
+    });
+    weakUntil = 0;
+  } catch (error) {
+    if (timeout || init.signal) weakUntil = Date.now() + WEAK_NETWORK_MS;
+    throw error;
+  }
 
   if (response.status === 401 && auth && retry) {
     if (await refreshAccessToken()) {
@@ -236,6 +260,9 @@ export async function uploadFile(file: File): Promise<UploadedFile> {
     method: "POST",
     headers,
     body: form,
+    signal: AbortSignal.timeout(60000),
+  }).catch(() => {
+    throw new Error("Sem sinal para enviar a foto. Salve o registro sem ela.");
   });
 
   if (response.status === 401 && (await refreshAccessToken())) {

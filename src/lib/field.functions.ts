@@ -1,6 +1,7 @@
-import { offlineUserId, ApiError, apiRequest, setAuthTokens } from "@/lib/api";
+import { offlineUserId, ApiError, apiRequest, isNetworkWeak, setAuthTokens } from "@/lib/api";
 import { enqueueMutation, flushOutbox, mutationKey } from "@/lib/offline/queue";
 import { idbGet, idbPut } from "@/lib/offline/idb";
+import { quickIfCached } from "@/lib/offline/cached-request";
 import type { TappingRecord } from "@/lib/sangrias.functions";
 
 
@@ -43,7 +44,7 @@ export async function listFieldTappers(companyId: string, farmId: string, fresh 
   const qs = new URLSearchParams({ companyId, farmId });
   const key = `field:${offlineUserId()}:tappers:${companyId}:${farmId}`;
   try {
-    const data = await apiRequest<FieldTapper[]>(`/field/tappers?${qs.toString()}`);
+    const data = await apiRequest<FieldTapper[]>(`/field/tappers?${qs.toString()}`, await quickIfCached(key, fresh));
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {
@@ -69,7 +70,7 @@ export async function listFieldTapperPlots(companyId: string, tapperKey: string,
   const qs = new URLSearchParams({ companyId, tapperKey, farmId });
   const key = `field:${offlineUserId()}:tapper-plots:${companyId}:${tapperKey}:${farmId}`;
   try {
-    const data = await apiRequest<FieldTapperPlot[]>(`/field/tapper-plots?${qs.toString()}`);
+    const data = await apiRequest<FieldTapperPlot[]>(`/field/tapper-plots?${qs.toString()}`, await quickIfCached(key, fresh));
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {
@@ -84,7 +85,7 @@ export async function listFieldTappingTables(companyId: string, fresh = false) {
   const qs = new URLSearchParams({ companyId });
   const key = `field:${offlineUserId()}:tapping-tables:${companyId}`;
   try {
-    const data = await apiRequest<FieldTappingTable[]>(`/field/tapping-tables?${qs.toString()}`);
+    const data = await apiRequest<FieldTappingTable[]>(`/field/tapping-tables?${qs.toString()}`, await quickIfCached(key, fresh));
     await idbPut("cache", { key, data, at: Date.now() });
     return data;
   } catch (e) {
@@ -103,7 +104,7 @@ export async function listFieldTapperTables(companyId: string, tapperKey: string
     const links = await apiRequest<Array<{
       id: string; treeCount: number | null;
       tappingTable: { id: string; name: string; notation: string | null; frequencyDays: number | null; restDays: number | null; workDaysCycle: number | null; cutType: string | null; stimulation: string | null } | null;
-    }>>(`/field/tapper-tables?${qs.toString()}`);
+    }>>(`/field/tapper-tables?${qs.toString()}`, await quickIfCached(key, fresh));
     const data = links
       .filter((l) => l.tappingTable)
       .map((l) => ({ ...(l.tappingTable as FieldTappingTable), linkId: l.id, treeCount: l.treeCount }));
@@ -121,7 +122,7 @@ export async function getFieldMe(fresh = false): Promise<FieldMe> {
   const owner = offlineUserId();
   const FIELD_ME_CACHE_KEY = "field:me:" + owner;
   try {
-    const data = await apiRequest<FieldMe>("/field/me");
+    const data = await apiRequest<FieldMe>("/field/me", await quickIfCached(FIELD_ME_CACHE_KEY, fresh));
     if (owner && data.user.id === owner) await idbPut("cache", { key: FIELD_ME_CACHE_KEY, ...data });
     return data;
   } catch (e) {
@@ -157,7 +158,7 @@ async function submit<T = unknown>(path: string, method: "POST" | "PATCH" | "PUT
   // já estiver offline. Antes, todo registro ia direto pra fila e só saía
   // de lá com uma ação manual ou uma transição offline→online do navegador,
   // então ficava "pendente" mesmo com internet normal.
-  if (typeof navigator === "undefined" || navigator.onLine) {
+  if (!isNetworkWeak()) {
     try {
       const data = await apiRequest<T>(path, {
         method, body: JSON.stringify(body), headers: { "x-idempotency-key": key },
@@ -268,9 +269,9 @@ export async function submitOperationLog(input: any) {
   // Envia direto quando online para poder retornar o id do registro criado
   // (necessário para depois "finalizar" a mesma operação); cai para a fila
   // offline se não houver rede ou a chamada direta falhar.
-  if (typeof navigator !== "undefined" && navigator.onLine) {
+  if (!isNetworkWeak()) {
     try {
-      const data = await apiRequest<any>(path, { method, body: JSON.stringify(body) });
+      const data = await apiRequest<any>(path, { method, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
       return { queued: false, data };
     } catch {
       // segue para a fila offline abaixo
@@ -280,10 +281,11 @@ export async function submitOperationLog(input: any) {
 }
 
 export async function startOperationLog(input: Record<string, unknown>) {
-  if (typeof navigator !== "undefined" && navigator.onLine) {
+  if (!isNetworkWeak()) {
     try {
       const data = await apiRequest<any>("/operation-logs", {
         method: "POST",
+        signal: AbortSignal.timeout(15000),
         body: JSON.stringify(input),
       });
       return { localOnly: false as const, data };

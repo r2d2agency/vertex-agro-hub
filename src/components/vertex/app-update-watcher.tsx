@@ -18,13 +18,15 @@ export function AppUpdateWatcher() {
       if (!hasUpdate || triggeredRef.current) return;
       triggeredRef.current = true;
 
-      const timer = setTimeout(() => applyUpdate(), AUTO_APPLY_MS);
+      // Sem sinal para baixar tudo, segue na versão atual e tenta na próxima checagem.
+      const apply = async () => { if (!(await applyUpdate())) triggeredRef.current = false; };
+      const timer = setTimeout(apply, AUTO_APPLY_MS);
       toast.info("Nova versão disponível", {
         description: "Atualizando automaticamente em instantes...",
         duration: AUTO_APPLY_MS,
         action: {
           label: "Atualizar agora",
-          onClick: () => { clearTimeout(timer); applyUpdate(); },
+          onClick: () => { clearTimeout(timer); void apply(); },
         },
       });
     }

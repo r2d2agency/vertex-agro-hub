@@ -26,23 +26,42 @@ export async function checkForUpdate(): Promise<boolean> {
   return !!remote && remote !== APP_VERSION;
 }
 
-// A versão anterior precisa continuar disponível se a rede cair durante a atualização.
-export async function applyUpdate() {
-  if (typeof window === "undefined") return;
-  try {
-    if ("serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      await reg?.update().catch(() => undefined);
-    }
-  } catch {
-    // O reload também tenta obter a nova versão
-  } finally {
-    // location.reload(true) é ignorado em alguns navegadores modernos; o
-    // replace + bust garante que o fetch do HTML não use cache residual.
-    const url = new URL(window.location.href);
-    url.searchParams.set("_v", Date.now().toString());
-    window.location.replace(url.toString());
-  }
+const INSTALL_TIMEOUT_MS = 120_000;
+
+// Baixa a versão nova por inteiro antes de recarregar.
+async function installUpdate(): Promise<boolean> {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  if (!reg?.active) return true; // sem uso offline neste aparelho: basta recarregar
+  const updated = await Promise.race([
+    reg.update().then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), INSTALL_TIMEOUT_MS)),
+  ]);
+  if (!updated) return false;
+  const worker = reg.installing ?? reg.waiting;
+  if (!worker) return true;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), INSTALL_TIMEOUT_MS);
+    const check = () => {
+      if (worker.state !== "activated" && worker.state !== "redundant") return;
+      clearTimeout(timer);
+      resolve(worker.state === "activated");
+    };
+    worker.addEventListener("statechange", check);
+    check();
+  });
+}
+
+// Só recarrega com a versão nova já guardada no aparelho. Com sinal fraco,
+// retorna false e o app continua na versão atual, que funciona offline.
+export async function applyUpdate(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (!(await installUpdate().catch(() => false))) return false;
+  // location.reload(true) é ignorado em alguns navegadores modernos; o
+  // replace + bust garante que o fetch do HTML não use cache residual.
+  const url = new URL(window.location.href);
+  url.searchParams.set("_v", Date.now().toString());
+  window.location.replace(url.toString());
+  return true;
 }
 
 /**

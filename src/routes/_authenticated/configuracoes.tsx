@@ -146,7 +146,7 @@ function SystemVersionCard() {
       const hasUpdate = await checkForUpdate();
       if (hasUpdate) {
         toast.info("Nova versão encontrada, atualizando...");
-        await applyUpdate();
+        if (!(await applyUpdate())) toast.error("Sinal fraco para atualizar. O app continua na versão atual.");
       } else {
         toast.success("Você já está na versão mais recente");
       }

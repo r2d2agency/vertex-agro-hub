@@ -2,6 +2,7 @@
 const VERSION = "v17";
 const SHELL = `vertex-shell-${VERSION}`;
 const ASSETS = `vertex-assets-${VERSION}`;
+const PAGE_TIMEOUT_MS = 5000;
 
 const SHELL_URLS = [
   "/campo", "/auth", "/campo/sangria", "/campo/producao", "/campo/ocorrencia",
@@ -46,7 +47,12 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k.startsWith("vertex-") && k !== SHELL && k !== ASSETS).map((k) => caches.delete(k)));
+    // Guarda também os arquivos da versão anterior: uma tela aberta antes da
+    // atualização ainda pode precisar deles se a rede cair.
+    const previous = keys.filter((k) => k.startsWith("vertex-assets-") && k !== ASSETS).pop();
+    await Promise.all(keys
+      .filter((k) => k.startsWith("vertex-") && k !== SHELL && k !== ASSETS && k !== previous)
+      .map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -61,14 +67,14 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/_build/") || url.pathname.match(/\.(js|css|woff2?|png|jpg|jpeg|svg|webp|ico)$/)) {
     event.respondWith((async () => {
       const cache = await caches.open(ASSETS);
-      const cached = await cache.match(req);
+      const cached = await cache.match(req) || await caches.match(req);
       if (cached) return cached;
       try {
         const res = await fetch(req);
         if (res.ok) cache.put(req, res.clone());
         return res;
       } catch (e) {
-        return cached || Response.error();
+        return Response.error();
       }
     })());
     return;
@@ -88,7 +94,11 @@ self.addEventListener("fetch", (event) => {
       if (cached && !cached.redirected && !url.searchParams.has("_v")) return cached;
       if (self.navigator.onLine) {
         try {
-          const response = await fetch(req);
+          // Sem limite, um sinal fraco deixaria a tela em branco por minutos.
+          const fallback = cached || isField || isLogin;
+          const response = await (fallback
+            ? Promise.race([fetch(req), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), PAGE_TIMEOUT_MS))])
+            : fetch(req));
           if (response.status < 500) return response;
         } catch {
           // Pode haver sinal de rede sem acesso ao servidor.

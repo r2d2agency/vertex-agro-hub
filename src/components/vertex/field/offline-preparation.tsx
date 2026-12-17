@@ -4,6 +4,7 @@ import { offlineUserId } from "@/lib/api";
 import { idbGet } from "@/lib/offline/idb";
 import { prepareFieldOfflineData, readinessKey } from "@/lib/offline/prepare-field-data";
 import { flushOutbox } from "@/lib/offline/queue";
+import { registerServiceWorker } from "@/lib/offline/register-sw";
 
 type Snapshot = { today: string; tomorrow: string; at: number };
 
@@ -12,6 +13,14 @@ async function hasAppShell() {
   const pages = await Promise.all(["/campo", "/campo/sangria", "/campo/agenda", "/auth"]
     .map(path => caches.match(path)));
   return pages.every(page => page?.ok);
+}
+
+// Uma atualização que falhou na roça não invalida o que já foi baixado em casa.
+async function savedMessage(saved: Snapshot) {
+  const time = new Date(saved.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return await hasAppShell()
+    ? `Pronto para trabalhar offline · dados das ${time}`
+    : "Ainda não saia: instalando o app para uso offline…";
 }
 
 export function OfflinePreparation({ userId }: { userId: string }) {
@@ -23,6 +32,7 @@ export function OfflinePreparation({ userId }: { userId: string }) {
     let busy = false;
     let lastAttempt = 0;
     let failed = false;
+    let installCheck = 0;
     const show = (message: string) => { if (!disposed) setStatus(message); };
 
     async function check(force = false) {
@@ -40,11 +50,11 @@ export function OfflinePreparation({ userId }: { userId: string }) {
           await flushOutbox();
           const result = await prepareFieldOfflineData(true);
           if (result.errors.length) {
-            show("Download incompleto. Toque para tentar novamente.");
+            show(current ? await savedMessage(saved) : "Download incompleto. Toque para tentar novamente.");
             return;
           }
           failed = false;
-        } else if (failed || !current) {
+        } else if (!current) {
           show(saved?.tomorrow === today
             ? "Dados salvos até hoje. Conecte-se para baixar amanhã."
             : "Dados incompletos. Conecte-se e toque para baixar.");
@@ -52,11 +62,19 @@ export function OfflinePreparation({ userId }: { userId: string }) {
         }
         const confirmed = await idbGet<Snapshot>("cache", readinessKey(userId));
         if (confirmed?.today !== getLocalIsoDate()) throw new Error("Data alterada");
-        show(await hasAppShell()
-          ? "Pronto para trabalhar offline · hoje e amanhã"
-          : "Dados salvos. Aguardando instalação offline do app.");
+        if (await hasAppShell()) {
+          show(failed ? await savedMessage(confirmed) : "Pronto para trabalhar offline · hoje e amanhã");
+        } else {
+          show("Ainda não saia: instalando o app para uso offline…");
+          // A primeira instalação pode ter falhado por oscilação da internet.
+          if (navigator.onLine) void registerServiceWorker();
+          if (!installCheck) installCheck = window.setTimeout(() => { installCheck = 0; void check(); }, 5000);
+        }
       } catch {
-        show("Não foi possível atualizar. Toque para tentar novamente.");
+        const saved = await idbGet<Snapshot>("cache", readinessKey(userId)).catch(() => undefined);
+        show(saved?.today === getLocalIsoDate()
+          ? await savedMessage(saved)
+          : "Não foi possível atualizar. Toque para tentar novamente.");
       } finally {
         busy = false;
       }
@@ -71,6 +89,7 @@ export function OfflinePreparation({ userId }: { userId: string }) {
     return () => {
       disposed = true;
       clearInterval(timer);
+      clearTimeout(installCheck);
       window.removeEventListener("online", refresh);
       window.removeEventListener("vertex-field-prepared", inspect);
       navigator.serviceWorker?.removeEventListener("controllerchange", inspect);
