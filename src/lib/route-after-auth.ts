@@ -27,7 +27,7 @@ export async function routeAfterAuth(navigate: ReturnType<typeof useNavigate>) {
       if (me.assignments.length) {
         // Quem abre o painel também pode sair para o campo sem visitar a tela de sincronização.
         void import("./offline/prepare-field-data")
-          .then(({ prepareFieldOfflineData }) => prepareFieldOfflineData(true))
+          .then(({ prepareFieldOfflineData }) => prepareFieldOfflineData())
           .catch(() => undefined);
       }
       navigate({ to: "/dashboard", replace: true });

@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { Camera, Clock3, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { getFieldMe, listFieldTappingTables, type FieldMe, type FieldTappingTable } from "@/lib/field.functions";
-import { uploadFile } from "@/lib/api";
+import { attachFile, attachmentSrc } from "@/lib/offline/attachments";
+import { subscribeOutbox } from "@/lib/offline/queue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FieldCard, StepHeader } from "@/components/vertex/field/step-header";
 import { ChipToggle } from "@/components/vertex/field/chip-toggle";
 import {
-  createTapperPreRegistration, listTapperPreRegistrations, TAPPER_CONTRACT_TYPES, maskCpf, onlyDigits,
+  createTapperPreRegistration, listQueuedPreRegistrations, listTapperPreRegistrations, TAPPER_CONTRACT_TYPES, maskCpf, onlyDigits,
   type PreRegistrationRole, type TapperPreRegistration,
 } from "@/lib/tappers.functions";
 
@@ -59,6 +60,7 @@ export function RolePreCadastroForm({
   const [uploadingBack, setUploadingBack] = useState(false);
   const [saving, setSaving] = useState(false);
   const [myPreRegistrations, setMyPreRegistrations] = useState<TapperPreRegistration[]>([]);
+  const [queued, setQueued] = useState<Awaited<ReturnType<typeof listQueuedPreRegistrations>>>([]);
   const [tables, setTables] = useState<FieldTappingTable[]>([]);
 
   useEffect(() => {
@@ -79,6 +81,16 @@ export function RolePreCadastroForm({
       .catch(() => setMyPreRegistrations([]));
   }, [farm?.companyId, role]);
 
+  // Ainda no aparelho, esperando sinal.
+  useEffect(() => {
+    if (!farm?.companyId) { setQueued([]); return; }
+    const companyId = farm.companyId;
+    const stop = subscribeOutbox(() => {
+      listQueuedPreRegistrations(companyId, role).then(setQueued).catch(() => undefined);
+    });
+    return () => { stop(); };
+  }, [farm?.companyId, role]);
+
   // Sistema de sangria (tabela) só faz sentido pro pré-cadastro de sangrador.
   useEffect(() => {
     if (!farm?.companyId || role !== "sangrador") { setTables([]); return; }
@@ -95,10 +107,10 @@ export function RolePreCadastroForm({
     const setUrl = side === "frente" ? setDocFrontUrl : setDocBackUrl;
     setUploading(true);
     try {
-      const r = await uploadFile(f);
+      const r = await attachFile(f);
       setUrl(r.url);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha ao enviar foto");
+      toast.error(e instanceof Error ? e.message : "Falha ao salvar a foto");
     } finally {
       setUploading(false);
     }
@@ -120,7 +132,7 @@ export function RolePreCadastroForm({
     }
     setSaving(true);
     try {
-      await createTapperPreRegistration({
+      const result = await createTapperPreRegistration({
         companyId: farm.companyId,
         farmId: farm.id,
         role,
@@ -137,7 +149,9 @@ export function RolePreCadastroForm({
         rgPhotoUrl: docFrontUrl || null,
         cpfPhotoUrl: docBackUrl || null,
       });
-      toast.success("Pré-cadastro enviado ao RH para validação");
+      toast.success(result.queued
+        ? "Pré-cadastro guardado no aparelho. Será enviado ao RH quando houver sinal."
+        : "Pré-cadastro enviado ao RH para validação");
       nav({ to: "/campo" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Falha ao salvar");
@@ -154,6 +168,24 @@ export function RolePreCadastroForm({
         steps={["Dados"]}
         onBack={() => nav({ to: "/campo" })}
       />
+
+      {queued.length > 0 && (
+        <FieldCard className="mb-4 space-y-2">
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase text-muted-foreground">
+            <Clock3 className="h-3.5 w-3.5" /> Guardados neste aparelho
+          </p>
+          <ul className="space-y-1.5">
+            {queued.map((item) => (
+              <li key={item.key} className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/40 p-2.5 text-xs">
+                <p className="min-w-0 truncate font-medium">{item.name}</p>
+                <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold uppercase ${item.failed ? "bg-destructive/15 text-destructive" : "bg-warning/15 text-warning"}`}>
+                  {item.failed ? "Não enviado" : "Aguardando sinal"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </FieldCard>
+      )}
 
       {myPreRegistrations.length > 0 && (
         <FieldCard className="mb-4 space-y-2">
@@ -256,7 +288,7 @@ export function RolePreCadastroForm({
           <div className="grid grid-cols-2 gap-3">
             <F label={form.fullName.trim().length >= 2 ? "Frente *" : "Frente"}>
               {docFrontUrl ? (
-                <img src={docFrontUrl} alt="Frente do documento" className="h-24 w-full rounded-xl border border-border/60 object-cover" />
+                <img src={attachmentSrc(docFrontUrl)} alt="Frente do documento" className="h-24 w-full rounded-xl border border-border/60 object-cover" />
               ) : (
                 <label className="grid h-24 w-full cursor-pointer place-items-center rounded-xl border border-dashed border-border/60 bg-background/40 text-muted-foreground hover:border-primary hover:text-primary">
                   {uploadingFront ? <Loader2 className="h-5 w-5 animate-spin" /> : <Camera className="h-5 w-5" />}
@@ -266,7 +298,7 @@ export function RolePreCadastroForm({
             </F>
             <F label={form.fullName.trim().length >= 2 ? "Verso *" : "Verso"}>
               {docBackUrl ? (
-                <img src={docBackUrl} alt="Verso do documento" className="h-24 w-full rounded-xl border border-border/60 object-cover" />
+                <img src={attachmentSrc(docBackUrl)} alt="Verso do documento" className="h-24 w-full rounded-xl border border-border/60 object-cover" />
               ) : (
                 <label className="grid h-24 w-full cursor-pointer place-items-center rounded-xl border border-dashed border-border/60 bg-background/40 text-muted-foreground hover:border-primary hover:text-primary">
                   {uploadingBack ? <Loader2 className="h-5 w-5 animate-spin" /> : <Camera className="h-5 w-5" />}

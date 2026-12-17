@@ -106,7 +106,7 @@ export type OpsOverview = {
 
 // ============ Fuel Tanks ============
 export const listFuelTanks = (companyId: string, farmId?: string) =>
-  cachedApiRequest<FuelTank[]>(`fleet:fuel-tanks:${qs({ companyId, farmId })}`, `/fuel-tanks?${qs({ companyId, farmId })}`);
+  cachedApiRequest<FuelTank[]>(`/fuel-tanks?${qs({ companyId, farmId })}`);
 export const createFuelTank = (dto: Partial<FuelTank> & { companyId: string; name: string }) =>
   apiRequest<FuelTank>(`/fuel-tanks`, { method: "POST", body: JSON.stringify(dto) });
 export const updateFuelTank = (id: string, dto: Partial<FuelTank>) =>

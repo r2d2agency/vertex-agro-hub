@@ -156,7 +156,7 @@ export class FieldController {
   @Get('field/history')
   history(@Req() req: any,
     @Query('companyId') companyId?: string,
-    @Query('farmId') farmId?: string,
+    @Query('farmId', new ParseUUIDPipe({ optional: true })) farmId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('limit') limit?: string,
@@ -169,7 +169,7 @@ export class FieldController {
   @Get('historico')
   fullHistory(@Req() req: any,
     @Query('companyId') companyId?: string,
-    @Query('farmId') farmId?: string,
+    @Query('farmId', new ParseUUIDPipe({ optional: true })) farmId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('limit') limit?: string,

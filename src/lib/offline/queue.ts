@@ -38,6 +38,7 @@ export type OutboxItem = {
 type Listener = (state: { pending: number; running: boolean; failedCount: number }) => void;
 const listeners = new Set<Listener>();
 let running = false;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function mutationKey() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
@@ -91,18 +92,34 @@ export async function enqueueMutation(input: {
   return item.key;
 }
 
+// Um registro pode continuar outro que ainda está na fila (`.../queued:<chave>`).
+// Devolve o endereço com o id real, ou null se o primeiro ainda não foi enviado.
+export async function resolveQueuedPath(path: string): Promise<string | null> {
+  const key = /queued:([\w-]+)$/.exec(path)?.[1];
+  if (!key) return path;
+  const sent = await idbGet<{ id: string }>("cache", "sent:" + key);
+  return sent ? path.replace("queued:" + key, sent.id) : null;
+}
+
 // Reenvia um item específico. Chamado só pela ação manual da tela: itens com
 // falha permanente continuam ignorados pelo flush automático.
 async function sendItem(it: OutboxItem) {
   if (it.owner && it.owner !== offlineUserId()) throw new Error("Sessão alterada");
+  const path = await resolveQueuedPath(it.path);
+  if (!path) {
+    const start = (await listOutbox()).find((other) => it.path.endsWith("queued:" + other.key));
+    if (start && !start.permanentlyFailed) throw new Error("Aguardando o envio do registro inicial");
+    throw new ApiError("O registro inicial desta operação não foi enviado", 404);
+  }
   // As fotos sobem antes; se caírem no meio, as já enviadas não se repetem.
   const body = await resolveAttachments(it.body);
-  await apiRequest(it.path, {
+  const saved = await apiRequest<{ id?: string } | undefined>(path, {
     method: it.method,
     signal: AbortSignal.timeout(20000),
     headers: { "x-idempotency-key": it.key },
     body: body != null ? JSON.stringify(body) : undefined,
   });
+  if (it.method === "POST" && saved?.id) await idbPut("cache", { key: "sent:" + it.key, id: saved.id, at: Date.now() });
   await idbDelete("outbox", it.id!);
   await deleteAttachments(attachmentIds(it.body)).catch(() => undefined);
 }
@@ -145,7 +162,12 @@ export async function flushOutbox(): Promise<{ sent: number; failed: number }> {
         recordFailure(it, e);
         await idbPut("outbox", it);
         failed++;
-        if (!it.permanentlyFailed) break;
+        if (!it.permanentlyFailed) {
+          // Sinal oscilando: não espere a próxima checagem de rotina.
+          clearTimeout(retryTimer);
+          retryTimer = setTimeout(() => { flushOutbox().catch(() => undefined); }, 15_000);
+          break;
+        }
       }
       await notify();
     }

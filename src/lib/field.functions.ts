@@ -1,7 +1,6 @@
-import { offlineUserId, ApiError, apiRequest, isNetworkWeak, setAuthTokens } from "@/lib/api";
-import { enqueueMutation, flushOutbox, mutationKey } from "@/lib/offline/queue";
+import { offlineUserId, ApiError, apiRequest, setAuthTokens } from "@/lib/api";
+import { submit } from "@/lib/offline/submit";
 import { idbGet, idbPut } from "@/lib/offline/idb";
-import { attachmentIds, deleteAttachments, resolveAttachments } from "@/lib/offline/attachments";
 import { quickIfCached } from "@/lib/offline/cached-request";
 import type { TappingRecord } from "@/lib/sangrias.functions";
 
@@ -135,20 +134,6 @@ export async function getFieldMe(fresh = false): Promise<FieldMe> {
   }
 }
 
-// Quem registra no campo não espera a rede: passado esse tempo, o registro
-// fica na fila do aparelho e sobe sozinho (a chave evita envio em dobro).
-const SUBMIT_TIMEOUT_MS = 3000;
-
-// Fotos costumam terminar de subir enquanto o formulário é preenchido. Se não
-// terminaram, o registro vai para a fila com elas.
-async function bodyReadyToSend(body: any) {
-  if (!attachmentIds(body).length) return body;
-  return Promise.race([
-    resolveAttachments(body).catch(() => null),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
-  ]);
-}
-
 export async function captureLocation(timeout = 10000): Promise<Coords | null> {
   if (typeof navigator === "undefined" || !navigator.geolocation) return null;
   return new Promise((resolve) => {
@@ -162,37 +147,6 @@ export async function captureLocation(timeout = 10000): Promise<Coords | null> {
       { enableHighAccuracy: true, timeout }
     );
   });
-}
-
-async function submit<T = unknown>(path: string, method: "POST" | "PATCH" | "PUT" | "DELETE", body: any, label: string, tapperKey?: string): Promise<{ queued: false; data: T } | { queued: true; key: string }> {
-  const owner = offlineUserId();
-  if (!owner) throw new Error("Entre novamente para registrar dados de campo.");
-  const key = mutationKey();
-  // Se já está online, tenta enviar direto — só cai na fila offline se a
-  // tentativa falhar (rede caiu na hora, servidor fora) ou se o dispositivo
-  // já estiver offline. Antes, todo registro ia direto pra fila e só saía
-  // de lá com uma ação manual ou uma transição offline→online do navegador,
-  // então ficava "pendente" mesmo com internet normal.
-  const ready = isNetworkWeak() ? null : await bodyReadyToSend(body);
-  if (ready) {
-    try {
-      const data = await apiRequest<T>(path, {
-        method, body: JSON.stringify(ready), headers: { "x-idempotency-key": key },
-        signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
-      });
-      void deleteAttachments(attachmentIds(body)).catch(() => undefined);
-      return { queued: false, data };
-    } catch (error: any) {
-      // Conflitos e erros de validação foram recebidos pelo servidor: não devem
-      // virar fila offline, pois isso mascara o erro e pode duplicar operações.
-      if (error?.status >= 400 && error.status < 500) throw error;
-      // Falhas de rede/servidor ficam na fila para replay posterior.
-    }
-  }
-  if (owner !== offlineUserId()) throw new Error("Sessão alterada");
-  await enqueueMutation({ key, path, method, body, label, tapperKey });
-  if (!isNetworkWeak()) void flushOutbox().catch(() => undefined);
-  return { queued: true, key };
 }
 
 export function completeFieldTask(id: string) {
@@ -289,20 +243,11 @@ export async function submitOperationLog(input: any) {
   return submit<any>(path, method, body, desc);
 }
 
-export async function startOperationLog(input: Record<string, unknown>) {
-  if (!isNetworkWeak()) {
-    try {
-      const data = await apiRequest<any>("/operation-logs", {
-        method: "POST",
-        signal: AbortSignal.timeout(15000),
-        body: JSON.stringify(input),
-      });
-      return { localOnly: false as const, data };
-    } catch (error) {
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500) throw error;
-    }
-  }
-  return { localOnly: true as const };
+// Sem rede o início também vai para a fila. O id provisório `queued:` liga a
+// finalização a esse início e é trocado pelo id real quando ele é enviado.
+export async function startOperationLog(input: Record<string, unknown>): Promise<{ queued: boolean; id?: string }> {
+  const result = await submit<{ id?: string }>("/operation-logs", "POST", input, "Iniciar Operação");
+  return result.queued ? { queued: true, id: "queued:" + result.key } : { queued: false, id: result.data?.id };
 }
 
 export function submitFuelMovement(input: {

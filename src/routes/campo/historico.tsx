@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarDays, CloudRain, Loader2, Pencil, Trees } from "
 import { getFieldMe, listFieldTappers, listFieldTapperTables, listFieldTappingTables, type FieldMe, type FieldTapper, type FieldTapperTable } from "@/lib/field.functions";
 import { listHistory, type HistoryEvent } from "@/lib/historico.functions";
 import { correctTappingRecord, listTappingRecords, listTappingTasks, type TappingRecord, type TappingTask, TASK_EXTENTS, END_PERIODS } from "@/lib/sangrias.functions";
-import { listOccurrences, updateOccurrence, type Occurrence } from "@/lib/ocorrencias.functions";
+import { listOccurrences, submitOccurrenceUpdate, type Occurrence } from "@/lib/ocorrencias.functions";
 import { tappingRecordMoment } from "@/lib/tapping-dates";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -373,7 +373,7 @@ function HistoricoPage() {
     }
     setSavingEdit(true);
     try {
-      await correctTappingRecord(editingRecord.id, {
+      const result = await correctTappingRecord(editingRecord.id, {
         date: editDraft.date,
         sangradorName: editDraft.sangradorName.trim(),
         tapperId: editDraft.tapperId,
@@ -387,7 +387,7 @@ function HistoricoPage() {
       });
       setEditingRecord(null);
       setEditDraft(null);
-      toast.success("Sangria corrigida e auditoria atualizada.");
+      toast.success(result.queued ? "Correção guardada no aparelho; será enviada quando houver sinal." : "Sangria corrigida e auditoria atualizada.");
       setRefreshToken((value) => value + 1);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível corrigir a sangria.");
@@ -444,7 +444,7 @@ function HistoricoPage() {
     setSavingRain(true);
     try {
       const description = rainDescription(rainDraft, editingRain.description);
-      await updateOccurrence(editingRain.id, {
+      const result = await submitOccurrenceUpdate(editingRain.id, {
         farmId: editingRain.farmId ?? undefined,
         plotId: editingRain.plotId ?? undefined,
         date: rainDraft.date,
@@ -457,7 +457,7 @@ function HistoricoPage() {
       });
       setEditingRain(null);
       setRainDraft(null);
-      toast.success("Chuva corrigida e auditoria atualizada.");
+      toast.success(result.queued ? "Correção guardada no aparelho; será enviada quando houver sinal." : "Chuva corrigida e auditoria atualizada.");
       setRefreshToken((value) => value + 1);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível corrigir a chuva.");

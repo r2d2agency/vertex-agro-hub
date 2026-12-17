@@ -1,3 +1,5 @@
+import { findOfflineCopy, saveOfflineCopy } from "@/lib/offline/read-copies";
+
 const CONFIGURED_API_BASE_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
 const ACCESS_TOKEN_KEY = "vertex_access_token";
@@ -159,12 +161,51 @@ export function isNetworkWeak() {
 
 if (typeof window !== "undefined") window.addEventListener("online", () => { weakUntil = 0; });
 
-// `quick`: a consulta tem cópia salva e pode cair nela sem esperar a rede.
-export async function apiRequest<T>(
-  path: string,
-  options: RequestInit & { auth?: boolean; retry?: boolean; quick?: boolean } = {},
-): Promise<T> {
-  const { auth = true, retry = true, quick = false, headers, body, ...init } = options;
+type ApiOptions = RequestInit & {
+  auth?: boolean;
+  retry?: boolean;
+  /** A consulta tem cópia salva e quem chama cai nela sem esperar a rede. */
+  quick?: boolean;
+  /** Guarda a resposta no aparelho mesmo fora das telas de campo. */
+  offlineCopy?: boolean;
+};
+
+let warming = false;
+
+/** Executa uma consulta baixando dados novos para o uso offline, sem aceitar a cópia antiga. */
+export function warmOffline<T>(run: () => Promise<T>): Promise<T> {
+  warming = true;
+  try { return run(); } finally { warming = false; }
+}
+
+// No app de campo toda consulta fica salva no aparelho, então qualquer tela
+// abre sem internet com os últimos dados. As funções que informam `quick`
+// cuidam da própria cópia.
+export async function apiRequest<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const warm = warming;
+  const owner = offlineUserId();
+  const isRead = !options.body && (options.method ?? "GET") === "GET" && options.auth !== false;
+  const inField = typeof window !== "undefined" && /^\/campo(\/|$)/.test(window.location.pathname);
+  if (!isRead || options.quick !== undefined || !owner || !(warm || options.offlineCopy || inField)) {
+    return sendRequest<T>(path, options);
+  }
+  const copy = warm ? undefined : await findOfflineCopy<T>(owner, path).catch(() => undefined);
+  try {
+    const data = await sendRequest<T>(path, {
+      ...options,
+      quick: Boolean(copy),
+      ...(copy || options.signal ? {} : { signal: AbortSignal.timeout(warm ? 20000 : 12000) }),
+    });
+    await saveOfflineCopy(owner, path, data).catch(() => undefined);
+    return data;
+  } catch (error) {
+    if (!copy || (error instanceof ApiError && error.status < 500)) throw error;
+    return copy.data;
+  }
+}
+
+async function sendRequest<T>(path: string, options: ApiOptions): Promise<T> {
+  const { auth = true, retry = true, quick = false, offlineCopy: _copy, headers, body, ...init } = options;
   const requestHeaders = new Headers(headers);
 
   if (body && !requestHeaders.has("Content-Type")) {
@@ -198,7 +239,7 @@ export async function apiRequest<T>(
 
   if (response.status === 401 && auth && retry) {
     if (await refreshAccessToken()) {
-      return apiRequest<T>(path, { ...options, retry: false });
+      return sendRequest<T>(path, { ...options, retry: false });
     }
     clearAuthTokens();
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/auth")) {

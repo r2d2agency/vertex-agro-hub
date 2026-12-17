@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { getFieldMe, type FieldMe, submitOperationLog, startOperationLog, captureLocation } from "@/lib/field.functions";
 import { listMachines, listImplements, listOperators, listOperationTypes } from "@/lib/frota.functions";
@@ -38,6 +38,9 @@ function OperacaoMaquinaPage() {
   const [pendingLogId, setPendingLogId] = useState<string | null>(null);
   const [pendingOffline, setPendingOffline] = useState(false);
   const [pendingStartedAt, setPendingStartedAt] = useState<string | null>(null);
+
+  const locationRef = useRef<ReturnType<typeof captureLocation> | null>(null);
+  useEffect(() => { locationRef.current = captureLocation(60_000); }, []);
 
   useEffect(() => {
     getFieldMe().then((m) => {
@@ -92,7 +95,11 @@ function OperacaoMaquinaPage() {
       return;
     }
     setSaving(true);
-    const coords = await captureLocation(6000);
+    // O GPS é buscado desde a abertura da tela; salvar não fica esperando por ele.
+    const coords = await Promise.race([
+      locationRef.current,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000)),
+    ]);
 
     const payload: any = {
       companyId,
@@ -122,31 +129,21 @@ function OperacaoMaquinaPage() {
         toast.success(res.queued ? "Operação completa guardada na fila" : "Operação concluída");
       } else {
         const res = await startOperationLog(payload);
-        if (res.localOnly) {
-          localStorage.setItem("vertex_pending_op_log", JSON.stringify({
-            offline: true,
-            startedAt: payload.startedAt,
-            machineId,
-            implementId: implementId || undefined,
-            operatorId: operatorId || undefined,
-            operationTypeId: typeId || undefined,
-            farmId: farm.id,
-            hourmeterStart: hmStart,
-            notes: notes || undefined,
-          }));
-          toast.warning("Início salvo neste aparelho. Finalize a operação para enviar o registro.");
-        } else if (res.data?.id) {
-          localStorage.setItem("vertex_pending_op_log", JSON.stringify({
-            id: res.data.id,
-            machineId,
-            farmId: farm.id,
-            hourmeterStart: hmStart,
-          }));
-          toast.success("Operação iniciada");
-        } else {
+        if (!res.id) {
           toast.error("O servidor não retornou o identificador da operação.");
           return;
         }
+        localStorage.setItem("vertex_pending_op_log", JSON.stringify({
+          id: res.id,
+          machineId,
+          implementId: implementId || undefined,
+          operatorId: operatorId || undefined,
+          operationTypeId: typeId || undefined,
+          farmId: farm.id,
+          hourmeterStart: hmStart,
+          notes: notes || undefined,
+        }));
+        toast.success(res.queued ? "Operação iniciada. O registro está guardado no aparelho." : "Operação iniciada");
       }
       nav({ to: "/campo" });
     } catch (error) {

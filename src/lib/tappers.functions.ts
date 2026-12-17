@@ -1,6 +1,7 @@
-import { ApiError, apiRequest, offlineUserId } from "@/lib/api";
+import { ApiError, apiRequest, isNetworkWeak, offlineUserId } from "@/lib/api";
 import { idbGet, idbPut } from "@/lib/offline/idb";
 import { quickIfCached } from "@/lib/offline/cached-request";
+import { submit } from "@/lib/offline/submit";
 import { enqueueMutation, listOutbox } from "@/lib/offline/queue";
 
 export type Tapper = {
@@ -202,6 +203,13 @@ export function listTapperPreRegistrations(
   return apiRequest<TapperPreRegistration[]>(`/tappers/pre-registrations?${params.toString()}`);
 }
 
+/** Pré-cadastros feitos neste aparelho que ainda não chegaram ao RH. */
+export async function listQueuedPreRegistrations(companyId: string, role: PreRegistrationRole) {
+  return (await listOutbox())
+    .filter((item) => item.path === "/tappers/pre-registrations" && item.body?.companyId === companyId && item.body.role === role)
+    .map((item) => ({ key: item.key, name: String(item.body.fullName || item.body.nickname || ""), failed: Boolean(item.permanentlyFailed) }));
+}
+
 export function createTapperPreRegistration(input: {
   companyId: string;
   farmId: string;
@@ -223,10 +231,8 @@ export function createTapperPreRegistration(input: {
   cpfPhotoUrl?: string | null;
   notes?: string | null;
 }) {
-  return apiRequest<TapperPreRegistration>(`/tappers/pre-registrations`, {
-    method: "POST",
-    body: JSON.stringify(clean(input)),
-  });
+  const label = `Pré-cadastro — ${input.fullName || input.nickname || "sem nome"}`;
+  return submit<TapperPreRegistration>("/tappers/pre-registrations", "POST", clean(input), label);
 }
 
 export function reviewTapperPreRegistration(
@@ -351,10 +357,10 @@ export function upsertTapperRotation(input: {
 }) {
   const path = "/tappers/rotation";
   const body = clean(input);
-  return apiRequest<TapperRotationState["rotation"]>(path, {
-    method: "PUT",
-    body: JSON.stringify(body),
-  }).catch(async (error) => {
+  const request = isNetworkWeak()
+    ? Promise.reject<TapperRotationState["rotation"]>(new TypeError("Sem conexão"))
+    : apiRequest<TapperRotationState["rotation"]>(path, { method: "PUT", body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });
+  return request.catch(async (error) => {
     if (error instanceof Error && "status" in error && typeof error.status === "number" && error.status >= 400 && error.status < 500) {
       throw error;
     }

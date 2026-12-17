@@ -8,7 +8,8 @@ const SHELL_URLS = [
   "/campo", "/auth", "/campo/sangria", "/campo/producao", "/campo/ocorrencia",
   "/campo/avaliacao", "/campo/consultor", "/campo/mais", "/campo/sincronizacao",
   "/campo/chuva", "/campo/abastecimento", "/campo/operacao-maquina", "/campo/checklist",
-  "/campo/estimulacao", "/campo/agenda",
+  "/campo/estimulacao", "/campo/agenda", "/campo/historico", "/campo/insumo",
+  "/campo/sangrador", "/campo/operador-pre-cadastro", "/campo/monitor-pre-cadastro",
 ];
 
 self.addEventListener("install", (event) => {

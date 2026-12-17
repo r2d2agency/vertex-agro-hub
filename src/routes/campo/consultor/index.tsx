@@ -70,7 +70,7 @@ import { listAlertEvents, type AlertEvent } from "@/lib/alertas.functions";
 import { listInsights, type AiInsight } from "@/lib/ai.functions";
 import { listHistory, type HistoryEvent } from "@/lib/historico.functions";
 
-import { listTasks, createTask, TASK_CATEGORIES, type ScheduledTask } from "@/lib/agenda.functions";
+import { listTasks, scheduleFieldTask, TASK_CATEGORIES, type ScheduledTask } from "@/lib/agenda.functions";
 import { getLocalIsoDate, getLocalIsoString } from "@/lib/date-utils";
 import { onOpenFieldAlerts, setFieldAlertCount } from "@/lib/field-notifications";
 import { SangriaSummarySection } from "@/components/vertex/field/sangria-summary";
@@ -352,7 +352,7 @@ function ConsultorFormPage() {
   useEffect(() => {
     const companyId = me?.assignments.find((a) => a.farm.id === selectedFarmId)?.farm.companyId
       || me?.companies?.[0]?.id;
-    if (!selectedFarmId || !companyId) return;
+    if (!selectedFarmId || selectedFarmId === "__alertas__" || !companyId) return;
     setHistoryLoading(true);
     Promise.all([
       listConsultations(companyId, { farmId: selectedFarmId, from: historyFrom, to: historyTo }).catch(() => [] as ConsultationForm[]),
@@ -460,8 +460,8 @@ function ConsultorFormPage() {
     if (justifyReason.trim().length < 3) { toast.error("Descreva o motivo da falta de visita"); return; }
     setJustifying(true);
     try {
-      await justifyMissedVisit({ companyId, farmId: justifyingFarmId, reason: justifyReason.trim() });
-      toast.success("Justificativa registrada");
+      const result = await justifyMissedVisit({ companyId, farmId: justifyingFarmId, reason: justifyReason.trim() });
+      toast.success(result.queued ? "Justificativa guardada no aparelho; será enviada quando houver sinal." : "Justificativa registrada");
       setJustifyingFarmId(null);
       setJustifyReason("");
     } catch (e) {
@@ -509,6 +509,7 @@ function ConsultorFormPage() {
     });
 
     setScheduling(true);
+    let queued = false;
     try {
       for (const iso of dates) {
         const conflict = await findScheduleConflict(iso);
@@ -522,7 +523,7 @@ function ConsultorFormPage() {
         }
       }
       for (const iso of dates) {
-        await createTask(companyId, {
+        queued = (await scheduleFieldTask(companyId, {
           farmId: selectedFarmId,
           title: "Visita técnica",
           category: "visita",
@@ -530,9 +531,10 @@ function ConsultorFormPage() {
           status: "planejada",
           scheduledAt: iso,
           responsible: me?.user.fullName ?? undefined,
-        });
+        })).queued;
       }
-      toast.success(occurrences > 1 ? `${occurrences} visitas agendadas` : "Visita agendada");
+      if (queued) toast.success("Agendamento guardado no aparelho; será enviado quando houver sinal.");
+      else toast.success(occurrences > 1 ? `${occurrences} visitas agendadas` : "Visita agendada");
       setScheduleDate("");
       setScheduleRepeat(false);
       const tasks = await listTasks(companyId, { farmId: selectedFarmId }).catch(() => [] as ScheduledTask[]);
@@ -581,8 +583,9 @@ function ConsultorFormPage() {
     const table = stimTables.find((t) => t.id === stimTableId);
 
     setStimScheduling(true);
+    let queued = false;
     try {
-      await createTask(companyId, {
+      queued = (await scheduleFieldTask(companyId, {
         farmId: selectedFarmId,
         title: `Estimulação — ${tapper?.fullName ?? "Sangrador"}`,
         category: "estimulacao",
@@ -601,8 +604,8 @@ function ConsultorFormPage() {
           sangradorPercent: stimPercent ? Number(stimPercent.replace(",", ".")) : undefined,
           reason: stimReason.trim() || undefined,
         },
-      });
-      toast.success("Estimulação agendada");
+      })).queued;
+      toast.success(queued ? "Agendamento guardado no aparelho; será enviado quando houver sinal." : "Estimulação agendada");
       setStimDate(""); setStimPercent(""); setStimReason("");
       const tasks = await listTasks(companyId, { farmId: selectedFarmId }).catch(() => [] as ScheduledTask[]);
       setFarmTasks(tasks);

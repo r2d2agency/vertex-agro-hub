@@ -1,5 +1,6 @@
 import { ApiError, apiRequest, offlineUserId } from "@/lib/api";
 import { listOutbox } from "@/lib/offline/queue";
+import { submit } from "@/lib/offline/submit";
 import { idbGet, idbPut } from "@/lib/offline/idb";
 import { quickIfCached } from "@/lib/offline/cached-request";
 import { getLocalIsoDate } from "@/lib/date-utils";
@@ -120,9 +121,10 @@ export async function prepareAgenda(companyId: string, from: string, to: string)
   const tasks = await fetchTasks(companyId, {
     from: from + "T00:00:00-03:00", to: to + "T23:59:59.999-03:00",
   });
-  if (tasks.length >= 500) throw new Error("Agenda atingiu o limite de 500 tarefas");
+  if (tasks.length >= 500) return false;
   const snapshot: FieldAgenda = { key, from, to, tasks };
   await idbPut("cache", snapshot);
+  return true;
 }
 
 function fieldAgendaKey(companyId: string) {
@@ -162,6 +164,10 @@ function fetchTasks(companyId: string, opts: { farmId?: string; teamId?: string;
 }
 export function createTask(companyId: string, v: TaskInput) {
   return apiRequest<ScheduledTask>("/scheduled-tasks", { method: "POST", body: JSON.stringify({ companyId, ...clean(v) }) });
+}
+/** Agendamento feito no app de campo: sem rede, fica na fila do aparelho. */
+export function scheduleFieldTask(companyId: string, v: TaskInput) {
+  return submit<ScheduledTask>("/scheduled-tasks", "POST", { companyId, ...clean(v) }, `Agendamento — ${v.title}`);
 }
 export function updateTask(id: string, v: TaskInput) {
   return apiRequest<ScheduledTask>(`/scheduled-tasks/${id}`, { method: "PATCH", body: JSON.stringify(clean(v)) });

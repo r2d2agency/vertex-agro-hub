@@ -48,7 +48,7 @@ export function OfflinePreparation({ userId }: { userId: string }) {
           lastAttempt = Date.now();
           show("Baixando dados de hoje e amanhã…");
           await flushOutbox();
-          const result = await prepareFieldOfflineData(true);
+          const result = await prepareFieldOfflineData();
           if (result.errors.length) {
             show(current ? await savedMessage(saved) : "Download incompleto. Toque para tentar novamente.");
             return;

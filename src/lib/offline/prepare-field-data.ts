@@ -1,10 +1,22 @@
 import { prepareAgenda } from "@/lib/agenda.functions";
-import { offlineUserId } from "@/lib/api";
+import { listAlertEvents } from "@/lib/alertas.functions";
+import { listInsights } from "@/lib/ai.functions";
+import { ApiError, offlineUserId, warmOffline } from "@/lib/api";
+import { getConsultorDashboard, getVisitStatus, listConsultations } from "@/lib/consultor.functions";
+import { getFarm } from "@/lib/fazendas.functions";
+import { listHistory } from "@/lib/historico.functions";
+import { listOccurrences } from "@/lib/ocorrencias.functions";
+import { listFarmTeam } from "@/lib/people.functions";
+import { listDeliveries } from "@/lib/producao.functions";
+import { listStimConcentrations } from "@/lib/stim-concentrations";
+import { listStimProducts } from "@/lib/stim-products";
+import { listPlots, listPlotTappingSummary } from "@/lib/talhoes.functions";
+import { pruneOfflineCopies } from "./read-copies";
 import { idbPut } from "./idb";
 import { getFieldMe, listFieldTapperPlots, listFieldTappers, listFieldTapperTables, listFieldTappingTables } from "@/lib/field.functions";
 import { listTappingRecords, listTappingSummary, listTappingTasks } from "@/lib/sangrias.functions";
-import { getTapperRotation } from "@/lib/tappers.functions";
-import { listFuelTanks } from "@/lib/frota-ops.functions";
+import { getTapperRotation, listTapperPreRegistrations } from "@/lib/tappers.functions";
+import { listFuelTanks, listInventoryItems } from "@/lib/frota-ops.functions";
 import { listImplements, listMachines, listOperationTypes, listOperators } from "@/lib/frota.functions";
 import { getLocalIsoDate } from "@/lib/date-utils";
 
@@ -36,7 +48,7 @@ export function readinessKey(userId: string) {
   return "field:ready:v2:" + userId;
 }
 
-export async function prepareFieldOfflineData(automatic = false) {
+export async function prepareFieldOfflineData() {
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     throw new Error("Conecte-se à internet para baixar os dados de uso offline.");
   }
@@ -54,11 +66,16 @@ export async function prepareFieldOfflineData(automatic = false) {
   const now = Date.now();
   const today = getLocalIsoDate(new Date(now));
   const tomorrow = getLocalIsoDate(new Date(now + 86400000));
+  const weekAgo = getLocalIsoDate(new Date(now - 7 * 86400000));
+  const nextMonth = getLocalIsoDate(new Date(now + 31 * 86400000));
   const from = getLocalIsoDate(new Date(Date.now() - 59 * 86400000));
 
   const baseJobs: Job<unknown>[] = [
     ...companies.flatMap((company) => [
-      { label: "Agenda de " + company.name, run: () => prepareAgenda(company.companyId, today, tomorrow) },
+      { label: "Agenda de " + company.name, run: async () => {
+        if (await prepareAgenda(company.companyId, weekAgo, nextMonth)) return;
+        if (!(await prepareAgenda(company.companyId, today, tomorrow))) throw new Error("Agenda atingiu o limite de 500 tarefas");
+      } },
       { label: `Tabelas de sangria (${company.name})`, run: () => listFieldTappingTables(company.companyId, true) },
       { label: `Tarefas de sangria (${company.name})`, run: () => listTappingTasks(company.companyId, true) },
     ]),
@@ -70,14 +87,46 @@ export async function prepareFieldOfflineData(automatic = false) {
     ]),
   ];
   const base = await runJobs(baseJobs);
-  const extras = automatic ? { errors: [] } : await runJobs<unknown>([
-    ...companies.flatMap((company) => [
-      { label: `Máquinas (${company.name})`, run: () => listMachines(company.companyId) },
-      { label: `Implementos (${company.name})`, run: () => listImplements(company.companyId) },
-      { label: `Operadores (${company.name})`, run: () => listOperators(company.companyId) },
-      { label: `Tipos de operação (${company.name})`, run: () => listOperationTypes(company.companyId) },
+
+  // Demais telas do campo. Se o servidor recusar (sem permissão, por exemplo),
+  // segue sem esses dados; só queda de rede deixa o preparo incompleto.
+  const isConsultant = me.isAdmin || me.roles?.includes("consultor") || me.primaryRole === "consultor";
+  const optional = (label: string, run: () => Promise<unknown>): Job<unknown> => ({
+    label,
+    run: () => warmOffline(run).catch((error) => {
+      if (!(error instanceof ApiError)) throw error;
+    }),
+  });
+  const extras = await runJobs<unknown>([
+    ...companies.flatMap(({ companyId, name }) => [
+      optional(`Máquinas (${name})`, () => listMachines(companyId)),
+      optional(`Implementos (${name})`, () => listImplements(companyId)),
+      optional(`Operadores (${name})`, () => listOperators(companyId)),
+      optional(`Tipos de operação (${name})`, () => listOperationTypes(companyId)),
+      optional(`Insumos (${name})`, () => listInventoryItems(companyId)),
+      optional(`Produtos de estimulação (${name})`, () => listStimProducts(companyId)),
+      optional(`Concentrações (${name})`, () => listStimConcentrations(companyId)),
+      optional(`Ocorrências (${name})`, () => listOccurrences(companyId, { from, to: tomorrow })),
+      optional(`Histórico (${name})`, () => listHistory(companyId, { from, to: tomorrow, limit: 500 })),
+      ...(["sangrador", "monitor", "operador"] as const).map((role) =>
+        optional(`Pré-cadastros (${name})`, () => listTapperPreRegistrations(companyId, { role, status: "" }))),
+      ...(isConsultant ? [
+        optional(`Visitas (${name})`, () => getVisitStatus(companyId)),
+        optional(`Painel (${name})`, () => getConsultorDashboard(companyId)),
+        optional(`Fichas de visita (${name})`, () => listConsultations(companyId, { from, to: tomorrow })),
+        optional(`Alertas (${name})`, () => listAlertEvents(companyId, { limit: 100 })),
+        optional(`Análises (${name})`, () => listInsights(companyId)),
+      ] : []),
     ]),
-    ...farms.map((farm) => ({ label: `Tanques de combustível (${farm.name})`, run: () => listFuelTanks(farm.companyId, farm.id) })),
+    ...farms.flatMap(({ id, companyId, name }) => [
+      optional(`Tanques de combustível (${name})`, () => listFuelTanks(companyId, id)),
+      optional(`Fazenda ${name}`, () => getFarm(id)),
+      optional(`Talhões (${name})`, () => listPlots(companyId, id)),
+      optional(`Equipe (${name})`, () => listFarmTeam(id, companyId)),
+      optional(`Produção (${name})`, () => listDeliveries(companyId, { farmId: id, from, to: tomorrow })),
+      optional(`Resumo dos talhões (${name})`, () => listPlotTappingSummary(companyId, id)),
+      optional(`Histórico (${name})`, () => listHistory(companyId, { farmId: id, from, to: tomorrow, limit: 500 })),
+    ]),
   ]);
 
   const farmTapperJobs = farms.map((farm) => ({
@@ -132,12 +181,12 @@ export async function prepareFieldOfflineData(automatic = false) {
   }
   const details = await runJobs(detailJobs);
 
-  const errors = [...base.errors, ...farmTappers.errors, ...tapperResults.errors, ...details.errors];
+  const errors = [...base.errors, ...extras.errors, ...farmTappers.errors, ...tapperResults.errors, ...details.errors];
   if (!errors.length && offlineUserId() === me.user.id && getLocalIsoDate() === today) {
     await idbPut("cache", { key: readinessKey(me.user.id), today, tomorrow, at: Date.now() });
     window.dispatchEvent(new Event("vertex-field-prepared"));
   }
-  errors.push(...extras.errors);
+  void pruneOfflineCopies().catch(() => undefined);
   return {
     farms: farms.length,
     tappers: farmTappers.values.reduce((sum, result) => sum + (result?.tappers.length ?? 0), 0),

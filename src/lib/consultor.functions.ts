@@ -1,5 +1,5 @@
 import { apiRequest } from "./api";
-import { enqueueMutation } from "./offline/queue";
+import { submit } from "./offline/submit";
 
 export type ConsultationForm = {
   id: string;
@@ -48,10 +48,7 @@ export function getVisitStatus(companyId: string) {
 }
 
 export function justifyMissedVisit(input: { companyId: string; farmId: string; reason: string }) {
-  return apiRequest(`/consultations/justify-visit`, {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
+  return submit("/consultations/justify-visit", "POST", input, "Justificativa de visita");
 }
 
 export type ConsultorDashboard = {
@@ -74,21 +71,6 @@ export function getConsultorDashboard(companyId: string) {
   return apiRequest<ConsultorDashboard>(`/consultations/dashboard?companyId=${encodeURIComponent(companyId)}`);
 }
 
-export async function submitConsultation(input: Omit<ConsultationForm, "id">) {
-  const online = typeof navigator === "undefined" || navigator.onLine;
-  const path = "/consultations";
-  const label = "Visita técnica de consultoria";
-  
-  if (!online) {
-    await enqueueMutation({ path, method: "POST", body: input, label });
-    return { queued: true };
-  }
-  
-  try {
-    const data = await apiRequest(path, { method: "POST", body: JSON.stringify(input) });
-    return { queued: false, data };
-  } catch (e) {
-    await enqueueMutation({ path, method: "POST", body: input, label });
-    return { queued: true };
-  }
+export function submitConsultation(input: Omit<ConsultationForm, "id">) {
+  return submit("/consultations", "POST", input, "Visita técnica de consultoria");
 }

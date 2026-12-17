@@ -16,8 +16,12 @@
 - **Depois da correção:** abrir 5,0 s, sangria 5,9 s, `_v` 9,9 s; sangria salva na fila em 0,1 s e enviada uma vez quando o sinal volta.
 - **Fotos, áudio e registros rápidos:** `src/lib/offline/attachments.ts` guarda o arquivo no aparelho (banco IndexedDB `vertex-files`), reduz a foto para até 1600 px e devolve a referência `local-file:<id>`; sobe em segundo plano e a fila troca pela URL antes de enviar. `submit` espera no máximo 1,5 s pelas fotos e 3 s pelo servidor; depois o registro vai para a fila.
 - **Teste de foto + sangria (foto de 3,3 MB virou 477 KB):** salvar levou 0,2 s com sinal bom, 2,0 s com servidor lento (8 s por resposta) e 0,1–0,2 s sem sinal; um envio e uma foto em cada caso.
+- **Todas as telas do campo offline:** em `/campo`, `apiRequest` guarda toda consulta no aparelho (`src/lib/offline/read-copies.ts`) e, sem rede, usa a cópia exata ou filtra um período maior já salvo. O preparo baixa também frota, insumos, equipe, ocorrências, histórico (60 dias), pré-cadastros e painel do consultor; recusa do servidor nesses itens não bloqueia o "Pronto".
+- **Envios na fila:** `src/lib/offline/submit.ts` é o ponto único (pré-cadastro com fotos, operação de máquina, agendamentos, justificativas, fichas e correções). Início de operação sem rede recebe id `queued:<chave>`, trocado pelo id real antes de enviar a finalização.
+- **Publicação:** os commits `b62b1c7` e `5fbe45e` estão no ar desde 2026-12-17 (SW `v17-964a669973584be9`).
+- **Erro `Error creating UUID ... found _`:** a tela Alertas do consultor pedia o histórico com a fazenda `__alertas__`; corrigido na tela e validado em `field/history` e `historico` (responde 400).
 - **Não verificado:** celular real, iPhone, `scripts/test-field-offline.py` (texto do passo PARTIAL ajustado, não executado aqui).
-- **Limites conhecidos:** fotos de documento do pré-cadastro ainda exigem internet, assim como o envio do próprio pré-cadastro; deduplicação de reenvio no backend fica em memória e se perde ao reiniciar.
+- **Limites conhecidos:** login, troca de senha e períodos anteriores a 60 dias exigem internet; deduplicação de reenvio no backend fica em memória e se perde ao reiniciar.
 
 ## Lógica / Domínio
 ### Talhões

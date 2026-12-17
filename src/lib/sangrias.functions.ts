@@ -1,6 +1,7 @@
 import { ApiError, apiRequest, offlineUserId } from "@/lib/api";
 import { idbGet, idbGetAll, idbPut } from "@/lib/offline/idb";
 import { quickIfCached } from "@/lib/offline/cached-request";
+import { submit } from "@/lib/offline/submit";
 
 export type TappingTask = {
   id: string;
@@ -263,10 +264,7 @@ export function updateTappingRecord(id: string, v: TappingInput) {
 }
 
 export function correctTappingRecord(id: string, patch: TappingCorrection) {
-  return apiRequest<TappingRecord>(`/tapping-records/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(patch),
-  });
+  return submit<TappingRecord>(`/tapping-records/${id}`, "PATCH", patch, "Correção de sangria");
 }
 
 export function deleteTappingRecord(id: string) {

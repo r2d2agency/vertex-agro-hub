@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api";
+import { submit } from "@/lib/offline/submit";
 
 export const OCC_TYPES = [
   { value: "praga", label: "Praga" },
@@ -97,6 +98,10 @@ export function createOccurrence(companyId: string, v: OccurrenceInput) {
 }
 export function updateOccurrence(id: string, v: OccurrenceInput) {
   return apiRequest<Occurrence>(`/occurrences/${id}`, { method: "PATCH", body: JSON.stringify(clean(v)) });
+}
+/** Correção feita no app de campo: sem rede, fica na fila do aparelho. */
+export function submitOccurrenceUpdate(id: string, v: OccurrenceInput) {
+  return submit<Occurrence>(`/occurrences/${id}`, "PATCH", clean(v), "Correção de chuva");
 }
 export function deleteOccurrence(id: string) {
   return apiRequest<{ ok: true }>(`/occurrences/${id}`, { method: "DELETE" });
