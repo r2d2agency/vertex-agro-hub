@@ -7,7 +7,7 @@ import {
 } from "@/lib/field.functions";
 import { stimConcentrationOptions, useStimConcentrations } from "@/lib/stim-concentrations";
 import { stimProductOptions, useStimProducts } from "@/lib/stim-products";
-import { uploadFile } from "@/lib/api";
+import { attachFile, attachmentSrc } from "@/lib/offline/attachments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -69,7 +69,7 @@ function EstimulacaoPage() {
   async function onFile(f: File | null) {
     if (!f) return;
     setUploading(true);
-    try { const r = await uploadFile(f); setPhotos((c) => [...c, r.url]); } catch (e: any) { toast.error(e?.message ?? "Falha"); }
+    try { const r = await attachFile(f); setPhotos((c) => [...c, r.url]); } catch (e: any) { toast.error(e?.message ?? "Falha"); }
     finally { setUploading(false); }
   }
 
@@ -156,7 +156,7 @@ function EstimulacaoPage() {
         <div>
           <Label className="mb-2 block text-xs font-medium text-muted-foreground">Fotos</Label>
           <div className="grid grid-cols-3 gap-2">
-            {photos.map((u, i) => <img key={i} src={u} alt="" className="h-20 w-full rounded-xl object-cover" />)}
+            {photos.map((u, i) => <img key={i} src={attachmentSrc(u)} alt="" className="h-20 w-full rounded-xl object-cover" />)}
             <label className="grid h-20 w-full cursor-pointer place-items-center rounded-xl border border-dashed border-border/60 bg-background/40 text-muted-foreground hover:border-primary hover:text-primary">
               <Camera className="h-5 w-5" />
               <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFile(e.target.files?.[0] ?? null)} />

@@ -11,6 +11,7 @@
  */
 
 import { ApiError, apiRequest, offlineUserId } from "@/lib/api";
+import { attachmentIds, deleteAttachments, resolveAttachments } from "./attachments";
 import { idbGet, idbDelete, idbGetAll, idbPut } from "./idb";
 
 export type OutboxItem = {
@@ -94,13 +95,16 @@ export async function enqueueMutation(input: {
 // falha permanente continuam ignorados pelo flush automático.
 async function sendItem(it: OutboxItem) {
   if (it.owner && it.owner !== offlineUserId()) throw new Error("Sessão alterada");
+  // As fotos sobem antes; se caírem no meio, as já enviadas não se repetem.
+  const body = await resolveAttachments(it.body);
   await apiRequest(it.path, {
     method: it.method,
     signal: AbortSignal.timeout(20000),
     headers: { "x-idempotency-key": it.key },
-    body: it.body != null ? JSON.stringify(it.body) : undefined,
+    body: body != null ? JSON.stringify(body) : undefined,
   });
   await idbDelete("outbox", it.id!);
+  await deleteAttachments(attachmentIds(it.body)).catch(() => undefined);
 }
 
 function recordFailure(it: OutboxItem, error: unknown) {

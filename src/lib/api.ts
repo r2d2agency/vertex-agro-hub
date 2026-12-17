@@ -248,7 +248,7 @@ export type UploadedFile = {
   mime: string;
 };
 
-export async function uploadFile(file: File): Promise<UploadedFile> {
+export async function uploadFile(file: File, retry = true): Promise<UploadedFile> {
   const form = new FormData();
   form.append("file", file);
   const headers = new Headers();
@@ -262,15 +262,14 @@ export async function uploadFile(file: File): Promise<UploadedFile> {
     body: form,
     signal: AbortSignal.timeout(60000),
   }).catch(() => {
-    throw new Error("Sem sinal para enviar a foto. Salve o registro sem ela.");
+    throw new Error("Sem sinal para enviar o arquivo. Tente novamente com internet.");
   });
 
-  if (response.status === 401 && (await refreshAccessToken())) {
-    return uploadFile(file);
+  if (response.status === 401 && retry && (await refreshAccessToken())) {
+    return uploadFile(file, false);
   }
   if (!response.ok) {
-    const errorMsg = await readError(response);
-    throw new Error(errorMsg);
+    throw new ApiError(await readError(response), response.status);
   }
   return (await response.json()) as UploadedFile;
 }

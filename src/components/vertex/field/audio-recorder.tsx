@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { uploadFile } from "@/lib/api";
+import { attachFile, attachmentSrc } from "@/lib/offline/attachments";
 
 const MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
@@ -30,8 +30,8 @@ function formatTime(s: number) {
 }
 
 // Gravador de áudio opcional (ex.: observação falada do monitor sobre a
-// sangria) — grava com MediaRecorder, envia pro mesmo endpoint de upload de
-// fotos e guarda só a URL.
+// sangria) — grava com MediaRecorder e guarda no aparelho; sobe junto com o
+// registro, como as fotos.
 export function AudioRecorder({ value, onChange }: { value?: string | null; onChange: (url: string | null) => void }) {
   const [recording, setRecording] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -65,11 +65,11 @@ export function AudioRecorder({ value, onChange }: { value?: string | null; onCh
         setUploading(true);
         try {
           const file = new File([blob], `gravacao-sangria.${extFor(mime)}`, { type: blob.type });
-          const res = await uploadFile(file);
+          const res = await attachFile(file);
           onChange(res.url);
           toast.success("Áudio anexado");
         } catch (e: any) {
-          toast.error(e?.message ?? "Falha ao enviar áudio");
+          toast.error(e?.message ?? "Falha ao salvar áudio");
         } finally {
           setUploading(false);
         }
@@ -92,7 +92,7 @@ export function AudioRecorder({ value, onChange }: { value?: string | null; onCh
   if (value && !recording) {
     return (
       <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-background/40 px-3 py-2">
-        <audio controls src={value} className="h-8 flex-1" />
+        <audio controls src={attachmentSrc(value)} className="h-8 flex-1" />
         <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" onClick={() => onChange(null)}>
           <Trash2 className="h-4 w-4 text-destructive" />
         </Button>
@@ -109,7 +109,7 @@ export function AudioRecorder({ value, onChange }: { value?: string | null; onCh
       ) : (
         <Button type="button" variant="outline" className="h-11 flex-1 rounded-xl" onClick={start} disabled={uploading}>
           {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mic className="mr-2 h-4 w-4" />}
-          {uploading ? "Enviando..." : "Gravar áudio (opcional)"}
+          {uploading ? "Salvando..." : "Gravar áudio (opcional)"}
         </Button>
       )}
     </div>

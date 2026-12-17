@@ -1,6 +1,7 @@
 import { offlineUserId, ApiError, apiRequest, isNetworkWeak, setAuthTokens } from "@/lib/api";
 import { enqueueMutation, flushOutbox, mutationKey } from "@/lib/offline/queue";
 import { idbGet, idbPut } from "@/lib/offline/idb";
+import { attachmentIds, deleteAttachments, resolveAttachments } from "@/lib/offline/attachments";
 import { quickIfCached } from "@/lib/offline/cached-request";
 import type { TappingRecord } from "@/lib/sangrias.functions";
 
@@ -134,6 +135,20 @@ export async function getFieldMe(fresh = false): Promise<FieldMe> {
   }
 }
 
+// Quem registra no campo não espera a rede: passado esse tempo, o registro
+// fica na fila do aparelho e sobe sozinho (a chave evita envio em dobro).
+const SUBMIT_TIMEOUT_MS = 3000;
+
+// Fotos costumam terminar de subir enquanto o formulário é preenchido. Se não
+// terminaram, o registro vai para a fila com elas.
+async function bodyReadyToSend(body: any) {
+  if (!attachmentIds(body).length) return body;
+  return Promise.race([
+    resolveAttachments(body).catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+  ]);
+}
+
 export async function captureLocation(timeout = 10000): Promise<Coords | null> {
   if (typeof navigator === "undefined" || !navigator.geolocation) return null;
   return new Promise((resolve) => {
@@ -158,12 +173,14 @@ async function submit<T = unknown>(path: string, method: "POST" | "PATCH" | "PUT
   // já estiver offline. Antes, todo registro ia direto pra fila e só saía
   // de lá com uma ação manual ou uma transição offline→online do navegador,
   // então ficava "pendente" mesmo com internet normal.
-  if (!isNetworkWeak()) {
+  const ready = isNetworkWeak() ? null : await bodyReadyToSend(body);
+  if (ready) {
     try {
       const data = await apiRequest<T>(path, {
-        method, body: JSON.stringify(body), headers: { "x-idempotency-key": key },
-        signal: AbortSignal.timeout(15000),
+        method, body: JSON.stringify(ready), headers: { "x-idempotency-key": key },
+        signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
       });
+      void deleteAttachments(attachmentIds(body)).catch(() => undefined);
       return { queued: false, data };
     } catch (error: any) {
       // Conflitos e erros de validação foram recebidos pelo servidor: não devem
@@ -174,6 +191,7 @@ async function submit<T = unknown>(path: string, method: "POST" | "PATCH" | "PUT
   }
   if (owner !== offlineUserId()) throw new Error("Sessão alterada");
   await enqueueMutation({ key, path, method, body, label, tapperKey });
+  if (!isNetworkWeak()) void flushOutbox().catch(() => undefined);
   return { queued: true, key };
 }
 
@@ -266,18 +284,9 @@ export async function submitOperationLog(input: any) {
   const { id, ...body } = input;
   const path = id ? `/operation-logs/${id}` : "/operation-logs";
   const method = id ? "PATCH" : "POST";
-  // Envia direto quando online para poder retornar o id do registro criado
-  // (necessário para depois "finalizar" a mesma operação); cai para a fila
-  // offline se não houver rede ou a chamada direta falhar.
-  if (!isNetworkWeak()) {
-    try {
-      const data = await apiRequest<any>(path, { method, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
-      return { queued: false, data };
-    } catch {
-      // segue para a fila offline abaixo
-    }
-  }
-  return submit(path, method, body, desc);
+  // Online, `data` traz o id do registro criado (necessário para depois
+  // "finalizar" a mesma operação).
+  return submit<any>(path, method, body, desc);
 }
 
 export async function startOperationLog(input: Record<string, unknown>) {

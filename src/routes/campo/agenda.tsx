@@ -6,7 +6,7 @@ import {
   type FieldMe, type FieldTapperTable,
 } from "@/lib/field.functions";
 import { listTasks, categoryStyle, categoryLabel, type ScheduledTask, type StimulationTaskMeta } from "@/lib/agenda.functions";
-import { uploadFile } from "@/lib/api";
+import { attachFile, attachmentSrc } from "@/lib/offline/attachments";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -110,7 +110,7 @@ function AgendaPage() {
   async function onConfirmPhoto(f: File | null) {
     if (!f) return;
     setConfirmUploading(true);
-    try { const r = await uploadFile(f); setConfirmPhotos((c) => [...c, r.url]); }
+    try { const r = await attachFile(f); setConfirmPhotos((c) => [...c, r.url]); }
     catch (e: any) { toast.error(e?.message ?? "Falha no upload da foto"); }
     finally { setConfirmUploading(false); }
   }
@@ -258,7 +258,7 @@ function AgendaPage() {
                   <div>
                     <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">Fotos (opcional)</Label>
                     <div className="grid grid-cols-4 gap-2">
-                      {confirmPhotos.map((u, i) => <img key={i} src={u} alt="" className="h-16 w-full rounded-lg object-cover" />)}
+                      {confirmPhotos.map((u, i) => <img key={i} src={attachmentSrc(u)} alt="" className="h-16 w-full rounded-lg object-cover" />)}
                       <label className="grid h-16 w-full cursor-pointer place-items-center rounded-lg border border-dashed border-border/60 bg-background/40 text-muted-foreground hover:border-primary hover:text-primary">
                         {confirmUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
                         <input type="file" accept="image/*" className="hidden" onChange={(e) => onConfirmPhoto(e.target.files?.[0] ?? null)} />

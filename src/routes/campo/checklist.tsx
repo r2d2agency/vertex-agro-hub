@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, Check, X, Minus, Camera } from "lucide-react";
 import { getFieldMe, captureLocation, type FieldMe, submitChecklist } from "@/lib/field.functions";
 import { listMachines, listOperators } from "@/lib/frota.functions";
-import { uploadFile } from "@/lib/api";
+import { attachFile, attachmentSrc } from "@/lib/offline/attachments";
 import { stampPhoto } from "@/lib/photo-stamp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,7 +57,7 @@ function ChecklistPage() {
       // (fica gravado na imagem, não só num campo separado).
       const coords = await captureLocation().catch(() => null);
       const stamped = await stampPhoto(f, coords);
-      const r = await uploadFile(stamped);
+      const r = await attachFile(stamped);
       setPhotoUrls((c) => [...c, r.url]);
     } catch (e: any) { toast.error(e?.message ?? "Falha no upload da foto"); }
     finally { setUploadingPhoto(false); }
@@ -172,13 +172,13 @@ function ChecklistPage() {
         <div>
           <Label className="mb-2 block text-xs font-medium text-muted-foreground">Fotos (opcional)</Label>
           <div className="grid grid-cols-3 gap-2">
-            {photoUrls.map((u, i) => <img key={i} src={u} alt="" className="h-20 w-full rounded-xl object-cover" />)}
+            {photoUrls.map((u, i) => <img key={i} src={attachmentSrc(u)} alt="" className="h-20 w-full rounded-xl object-cover" />)}
             <label className="grid h-20 w-full cursor-pointer place-items-center rounded-xl border border-dashed border-border/60 bg-background/40 text-muted-foreground hover:border-primary hover:text-primary">
               <Camera className="h-5 w-5" />
               <input type="file" accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0] ?? null)} />
             </label>
           </div>
-          {uploadingPhoto && <div className="mt-2 text-xs text-muted-foreground">Enviando foto...</div>}
+          {uploadingPhoto && <div className="mt-2 text-xs text-muted-foreground">Salvando foto...</div>}
         </div>
 
         <Button className="h-12 w-full rounded-xl text-base font-semibold" onClick={save} disabled={saving}>

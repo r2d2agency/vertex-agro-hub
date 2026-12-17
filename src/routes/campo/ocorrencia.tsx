@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Camera, Loader2, MapPin } from "lucide-react";
 import { getFieldMe, type FieldMe, submitOccurrence, captureLocation, type Coords } from "@/lib/field.functions";
-import { uploadFile } from "@/lib/api";
+import { attachFile, attachmentSrc } from "@/lib/offline/attachments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,7 +40,7 @@ function OcorrenciaPage() {
   async function onFile(f: File | null) {
     if (!f) return;
     setUploading(true);
-    try { const r = await uploadFile(f); setPhotoUrls((cur) => [...cur, r.url]); toast.success("Foto anexada"); }
+    try { const r = await attachFile(f); setPhotoUrls((cur) => [...cur, r.url]); toast.success("Foto anexada"); }
     catch (e: any) { toast.error(e?.message ?? "Falha no upload"); }
     finally { setUploading(false); }
   }
@@ -108,7 +108,7 @@ function OcorrenciaPage() {
           <Label className="mb-2 block text-xs font-medium text-muted-foreground">Fotos</Label>
           <div className="grid grid-cols-3 gap-2">
             {photoUrls.map((u, i) => (
-              <img key={i} src={u} alt="anexo" className="h-20 w-full rounded-xl object-cover" />
+              <img key={i} src={attachmentSrc(u)} alt="anexo" className="h-20 w-full rounded-xl object-cover" />
             ))}
             <label className="grid h-20 w-full cursor-pointer place-items-center rounded-xl border border-dashed border-border/60 bg-background/40 text-muted-foreground hover:border-primary hover:text-primary">
               <Camera className="h-5 w-5" />

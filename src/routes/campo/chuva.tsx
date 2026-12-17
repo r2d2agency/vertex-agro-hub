@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Camera, Loader2 } from "lucide-react";
 import { getFieldMe, type FieldMe, submitOccurrence } from "@/lib/field.functions";
-import { uploadFile } from "@/lib/api";
+import { attachFile, attachmentSrc } from "@/lib/offline/attachments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -53,7 +53,7 @@ function ChuvaPage() {
   async function onFile(f: File | null) {
     if (!f) return;
     setUploading(true);
-    try { const r = await uploadFile(f); setPhoto(r.url); } catch (e: any) { toast.error(e?.message ?? "Falha"); }
+    try { const r = await attachFile(f); setPhoto(r.url); } catch (e: any) { toast.error(e?.message ?? "Falha"); }
     finally { setUploading(false); }
   }
 
@@ -156,9 +156,9 @@ function ChuvaPage() {
         <div>
           <Label className="mb-2 block text-xs font-medium text-muted-foreground">Foto (opcional)</Label>
           <div className="grid grid-cols-2 gap-3">
-            {photo ? <img src={photo} alt="" className="h-24 w-full rounded-xl object-cover" /> : <div className="grid h-24 w-full place-items-center rounded-xl border border-dashed border-border/60 text-xs text-muted-foreground">Sem foto</div>}
+            {photo ? <img src={attachmentSrc(photo)} alt="" className="h-24 w-full rounded-xl object-cover" /> : <div className="grid h-24 w-full place-items-center rounded-xl border border-dashed border-border/60 text-xs text-muted-foreground">Sem foto</div>}
             <label className="grid h-24 w-full cursor-pointer place-items-center rounded-xl border border-dashed border-border/60 bg-background/40 text-muted-foreground hover:border-primary hover:text-primary">
-              <div className="flex flex-col items-center text-xs"><Camera className="h-5 w-5" />{uploading ? "Enviando..." : "Tirar foto"}</div>
+              <div className="flex flex-col items-center text-xs"><Camera className="h-5 w-5" />{uploading ? "Salvando..." : "Tirar foto"}</div>
               <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
             </label>
           </div>

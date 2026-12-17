@@ -8,7 +8,7 @@ import {
 import { followingTable, getTapperRotation, upsertTapperRotation, type TapperRotationState } from "@/lib/tappers.functions";
 import { listTappingRecords, listTappingSummary, type TappingRecord, type TappingSummary } from "@/lib/sangrias.functions";
 import { TASK_EXTENTS, END_PERIODS, listTappingTasks, isPartialTask, type TappingTask, taskColorClass } from "@/lib/sangrias.functions";
-import { uploadFile } from "@/lib/api";
+import { attachFile, attachmentSrc } from "@/lib/offline/attachments";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -269,7 +269,7 @@ function SangriaPage() {
   async function onPhoto(f: File | null) {
     if (!f) return;
     setUploadingPhoto(true);
-    try { const r = await uploadFile(f); setPhotoUrls((c) => [...c, r.url]); }
+    try { const r = await attachFile(f); setPhotoUrls((c) => [...c, r.url]); }
     catch (e: any) { toast.error(e?.message ?? "Falha no upload da foto"); }
     finally { setUploadingPhoto(false); }
   }
@@ -576,13 +576,13 @@ function SangriaPage() {
         <div>
           <Label className="mb-2 block text-xs font-medium text-muted-foreground">Fotos (opcional)</Label>
           <div className="grid grid-cols-3 gap-2">
-            {photoUrls.map((u, i) => <img key={i} src={u} alt="" className="h-20 w-full rounded-xl object-cover" />)}
+            {photoUrls.map((u, i) => <img key={i} src={attachmentSrc(u)} alt="" className="h-20 w-full rounded-xl object-cover" />)}
             <label className="grid h-20 w-full cursor-pointer place-items-center rounded-xl border border-dashed border-border/60 bg-background/40 text-muted-foreground hover:border-primary hover:text-primary">
               <Camera className="h-5 w-5" />
               <input type="file" accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0] ?? null)} />
             </label>
           </div>
-          {uploadingPhoto && <div className="mt-2 text-xs text-muted-foreground">Enviando foto...</div>}
+          {uploadingPhoto && <div className="mt-2 text-xs text-muted-foreground">Salvando foto...</div>}
         </div>
         <div>
           <Label className="mb-2 block text-xs font-medium text-muted-foreground">Áudio (opcional)</Label>
